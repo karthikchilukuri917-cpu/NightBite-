@@ -1,144 +1,520 @@
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useState } from "react";
 
-/* ============================================================
-   🔥 RAZORPAY SCRIPT LOADER (ADD ABOVE COMPONENT)
-============================================================ */
+const API_URL =
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
-const loadRazorpay = () =>
-  new Promise((resolve) => {
-    if (window.Razorpay) return resolve(true);
-
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-
-    document.body.appendChild(script);
-  });
-
-/* ============================================================
-   💳 PAYMENT PAGE COMPONENT
-============================================================ */
-
-export default function PaymentPage() {
+function PaymentPage() {
   const navigate = useNavigate();
 
-  const [method, setMethod] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [cart, setCart] = useState([]);
+  const [bill, setBill] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [paymentLoading, setPaymentLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const cart = JSON.parse(localStorage.getItem("cart") || "[]");
+  useEffect(() => {
+    loadCartAndCalculate();
+  }, []);
 
-  /* ---------- EMPTY CART SAFETY ---------- */
+  /* ================= CHECKOUT ================= */
 
-  if (cart.length === 0) {
-    return (
-      <div style={page}>
-        <div style={card}>
-          <h2>Your cart is empty 🛒</h2>
-          <button style={btn} onClick={() => navigate("/restaurants")}>
-            Browse Deals
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  /* ---------- BILL CALC ---------- */
-
-  const subtotal = cart.reduce((sum, i) => sum + i.discount_price, 0);
-  const delivery = 30;
-  const nightFee = 15;
-  const tax = Math.round(subtotal * 0.05);
-  const total = subtotal + delivery + nightFee + tax;
-
-  /* ============================================================
-     🚀 PLACE ORDER
-  ============================================================ */
-
-  const placeOrder = async () => {
-    if (!method) {
-      alert("Please select payment method");
-      return;
-    }
-
-    /* ===============================
-       💵 CASH ON DELIVERY
-    =============================== */
-
-    if (method === "COD") {
-      localStorage.setItem(
-        "order",
-        JSON.stringify({
-          items: cart,
-          total,
-          payment: "COD",
-          status: "Preparing",
-          time: Date.now(),
-        })
-      );
-
-      localStorage.removeItem("cart");
-      navigate("/tracking");
-      return;
-    }
-
-    /* ===============================
-       💳 ONLINE PAYMENT (RAZORPAY)
-    =============================== */
-
+  const loadCartAndCalculate = async () => {
     try {
       setLoading(true);
+      setError("");
 
-      // 🔥 1. LOAD RAZORPAY SCRIPT
-      const sdkLoaded = await loadRazorpay();
+      const storedCart = JSON.parse(
+        localStorage.getItem("cart") || "[]"
+      );
 
-      if (!sdkLoaded) {
-        alert("Failed to load payment gateway");
+      if (!storedCart.length) {
+        setError("Your cart is empty.");
+        setLoading(false);
         return;
       }
 
-      // 🔥 2. CREATE ORDER FROM BACKEND
-      const res = await fetch(
-        "http://127.0.0.1:8000/payment/create-order",
+      setCart(storedCart);
+
+      const response = await fetch(
+        `${API_URL}/checkout/calculate`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+          },
           body: JSON.stringify({
-            amount: total * 100, // rupees → paise
+            items: storedCart.map((item) => ({
+              surplus_id: Number(item.surplus_id),
+              quantity: Number(item.quantity),
+            })),
           }),
         }
       );
 
-      const data = await res.json();
+      const data = await response.json();
 
-      // 🔥 3. CONFIGURE RAZORPAY POPUP
+      if (!response.ok) {
+        throw new Error(
+          data.detail || "Unable to calculate checkout"
+        );
+      }
+
+      setBill(data);
+    } catch (err) {
+      console.error(
+        "Checkout calculation error:",
+        err
+      );
+
+      setError(
+        err.message ||
+          "Unable to calculate checkout."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /* ================= CREATE DATABASE ORDER ================= */
+
+  const createDatabaseOrder = async ({
+    paymentMethod,
+    razorpayOrderId = null,
+    razorpayPaymentId = null,
+    razorpaySignature = null,
+  }) => {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      throw new Error(
+        "You are not logged in. Please login again."
+      );
+    }
+
+    const response = await fetch(
+      `${API_URL}/orders`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          items: cart.map((item) => ({
+            surplus_id: Number(item.surplus_id),
+            quantity: Number(item.quantity),
+          })),
+
+          payment_method: paymentMethod,
+
+          razorpay_order_id:
+            razorpayOrderId,
+
+          razorpay_payment_id:
+            razorpayPaymentId,
+
+          razorpay_signature:
+            razorpaySignature,
+        }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.detail ||
+          "Unable to create your order."
+      );
+    }
+
+    return data;
+  };
+
+  /* ================= COD ================= */
+
+  const placeCodOrder = async () => {
+    try {
+      setPaymentLoading(true);
+      if (!cart.length) {
+        throw new Error("Your cart is empty.");
+      }
+      setError("");
+
+      const orderResponse =
+        await createDatabaseOrder({
+          paymentMethod: "COD",
+        });
+
+      const order = orderResponse.order;
+
+      if (!order) {
+        throw new Error(
+          "Order was created but the server returned no order details."
+        );
+      }
+
+      localStorage.setItem(
+        "latestOrder",
+        JSON.stringify({
+          ...order,
+          payment_method: "COD",
+        })
+      );
+
+      localStorage.removeItem("cart");
+
+      navigate("/tracking");
+    } catch (err) {
+      console.error(
+        "COD order error:",
+        err
+      );
+
+      setError(
+        err.message ||
+          "Unable to place COD order."
+      );
+
+      setPaymentLoading(false);
+    }
+  };
+
+  /* ================= RAZORPAY SCRIPT ================= */
+
+  const loadRazorpay = () => {
+    return new Promise((resolve) => {
+      if (window.Razorpay) {
+        resolve(true);
+        return;
+      }
+
+      const script =
+        document.createElement("script");
+
+      script.src =
+        "https://checkout.razorpay.com/v1/checkout.js";
+
+      script.onload = () => resolve(true);
+
+      script.onerror = () => resolve(false);
+
+      document.body.appendChild(script);
+    });
+  };
+
+  /* ================= CREATE RAZORPAY ORDER ================= */
+
+  const createBackendPaymentOrder =
+    async () => {
+      const response = await fetch(
+        `${API_URL}/payment/create-order`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            items: cart.map((item) => ({
+              surplus_id: Number(
+                item.surplus_id
+              ),
+              quantity: Number(
+                item.quantity
+              ),
+            })),
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.detail ||
+            "Unable to create payment order"
+        );
+      }
+
+      return data;
+    };
+
+  /* ================= VERIFY REAL PAYMENT ================= */
+
+  const verifyPayment = async ({
+    razorpay_order_id,
+    razorpay_payment_id,
+    razorpay_signature,
+  }) => {
+    const response = await fetch(
+      `${API_URL}/payment/verify`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          razorpay_order_id,
+          razorpay_payment_id,
+          razorpay_signature,
+        }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.detail ||
+          "Payment verification failed"
+      );
+    }
+
+    return data;
+  };
+
+  /* ================= TEST PAYMENT ================= */
+
+  const simulateSuccessfulPayment =
+    async () => {
+      try {
+        setPaymentLoading(true);
+        if (!cart.length) {
+          throw new Error("Your cart is empty.");
+        }
+        setError("");
+
+        const token =
+          localStorage.getItem("token");
+
+        if (!token) {
+          throw new Error(
+            "You are not logged in. Please login again."
+          );
+        }
+
+        /*
+         * This endpoint is DEVELOPMENT ONLY.
+         *
+         * It creates a real PAID database order
+         * without charging real money.
+         */
+        const response = await fetch(
+          `${API_URL}/payment/test-success`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              items: cart.map((item) => ({
+                surplus_id: Number(
+                  item.surplus_id
+                ),
+                quantity: Number(
+                  item.quantity
+                ),
+              })),
+            }),
+          }
+        );
+
+        const data =
+          await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            data.detail ||
+              "Test payment failed"
+          );
+        }
+
+        /*
+         * Save temporary order information
+         * for the tracking page.
+         */
+        const order =
+          data.orders?.[0];
+
+        if (!order) {
+          throw new Error(
+            "Test payment succeeded but the server returned no order details."
+          );
+        }
+
+        localStorage.setItem(
+          "latestOrder",
+          JSON.stringify({
+            ...order,
+            payment_method:
+              "RAZORPAY",
+            test_payment: true,
+          })
+        );
+
+        /*
+         * The order has now been created
+         * in the database and stock has
+         * already been decreased.
+         */
+        localStorage.removeItem(
+          "cart"
+        );
+
+        navigate("/tracking");
+      } catch (err) {
+        console.error(
+          "Test payment error:",
+          err
+        );
+
+        setError(
+          err.message ||
+            "Unable to simulate payment."
+        );
+
+        setPaymentLoading(false);
+      }
+    };
+
+  /* ================= REAL RAZORPAY ================= */
+
+  const handleOnlinePayment = async () => {
+    try {
+      setPaymentLoading(true);
+      if (!cart.length) {
+        throw new Error("Your cart is empty.");
+      }
+      setError("");
+
+      const razorpayLoaded =
+        await loadRazorpay();
+
+      if (!razorpayLoaded) {
+        throw new Error(
+          "Unable to load Razorpay. Please try again."
+        );
+      }
+
+      /*
+       * Backend calculates the authoritative amount.
+       */
+      const backendOrder =
+        await createBackendPaymentOrder();
 
       const options = {
-        key: data.key,
-        amount: data.amount,
-        currency: "INR",
-        name: "FreshLoop",
-        description: "Order Payment",
-        order_id: data.order_id,
+        key: backendOrder.key,
 
-        handler: function (response) {
-          // PAYMENT SUCCESS
+        amount: backendOrder.amount,
 
-          localStorage.setItem(
-            "order",
-            JSON.stringify({
-              items: cart,
-              total,
-              payment: "ONLINE",
-              razorpay_payment_id: response.razorpay_payment_id,
-              status: "Preparing",
-              time: Date.now(),
-            })
-          );
+        currency: backendOrder.currency,
 
-          localStorage.removeItem("cart");
-          navigate("/tracking");
+        name: "NightBite",
+
+        description:
+          "Fresh food surplus order",
+
+        order_id:
+          backendOrder.order_id,
+
+        handler: async function (
+          response
+        ) {
+          try {
+            setPaymentLoading(true);
+            setError("");
+
+            /*
+             * STEP 1:
+             * Verify Razorpay signature.
+             */
+            const verification =
+              await verifyPayment(
+                response
+              );
+
+            if (
+              !verification.verified
+            ) {
+              throw new Error(
+                "Payment could not be verified."
+              );
+            }
+
+            /*
+             * STEP 2:
+             * Create database order.
+             *
+             * The signature is also sent
+             * to /orders, where the backend
+             * independently verifies it.
+             */
+            const orderResponse =
+              await createDatabaseOrder({
+                paymentMethod:
+                  "RAZORPAY",
+
+                razorpayOrderId:
+                  response.razorpay_order_id,
+
+                razorpayPaymentId:
+                  response.razorpay_payment_id,
+
+                razorpaySignature:
+                  response.razorpay_signature,
+              });
+
+            const order =
+              orderResponse.order;
+
+            if (!order) {
+              throw new Error(
+                "Payment was verified but the server returned no order details."
+              );
+            }
+
+            localStorage.setItem(
+              "latestOrder",
+              JSON.stringify({
+                ...order,
+
+                payment_method:
+                  "RAZORPAY",
+
+                razorpay_order_id:
+                  response.razorpay_order_id,
+
+                razorpay_payment_id:
+                  response.razorpay_payment_id,
+              })
+            );
+
+            localStorage.removeItem(
+              "cart"
+            );
+
+            navigate("/tracking");
+          } catch (err) {
+            console.error(
+              "Payment/order error:",
+              err
+            );
+
+            setError(
+              err.message ||
+                "Payment was successful but order creation failed. Please contact support."
+            );
+
+            setPaymentLoading(false);
+          }
+        },
+
+        modal: {
+          ondismiss: function () {
+            setPaymentLoading(false);
+          },
         },
 
         theme: {
@@ -146,150 +522,249 @@ export default function PaymentPage() {
         },
       };
 
-      const rzp = new window.Razorpay(options);
-      rzp.open();
+      const razorpay =
+        new window.Razorpay(
+          options
+        );
 
+      razorpay.on(
+        "payment.failed",
+        function (response) {
+          console.error(
+            "Razorpay payment failed:",
+            response.error
+          );
+
+          setError(
+            response.error?.description ||
+              "Payment failed. Please try again."
+          );
+
+          setPaymentLoading(false);
+        }
+      );
+
+      razorpay.open();
     } catch (err) {
-      console.error(err);
-      alert("Payment failed");
-    } finally {
-      setLoading(false);
+      console.error(
+        "Payment error:",
+        err
+      );
+
+      setError(
+        err.message ||
+          "Unable to start payment."
+      );
+
+      setPaymentLoading(false);
     }
   };
 
-  /* ============================================================ */
+  /* ================= UI ================= */
+
+  if (loading) {
+    return (
+      <div className="payment-page">
+        <h2>
+          Calculating your order...
+        </h2>
+      </div>
+    );
+  }
+
+  if (error && !bill) {
+    return (
+      <div className="payment-page">
+        <h2>
+          Checkout Error
+        </h2>
+
+        <p>{error}</p>
+
+        <button
+          onClick={() =>
+            navigate("/restaurants")
+          }
+        >
+          Back to Restaurants
+        </button>
+      </div>
+    );
+  }
+
+  if (!bill) {
+    return null;
+  }
 
   return (
-    <div style={page}>
-      <div style={card}>
-        <h2 style={{ marginBottom: 20 }}>💳 Payment</h2>
+    <div className="payment-page">
+      <h1>Payment</h1>
 
-        {/* 🧾 BILL SUMMARY */}
+      {error && (
+        <div className="payment-error">
+          {error}
+        </div>
+      )}
 
-        <div style={bill}>
-          <h3>Order Summary</h3>
+      <div className="order-summary">
+        <h2>
+          Order Summary
+        </h2>
 
-          <Row label="Subtotal" value={subtotal} />
-          <Row label="Delivery Fee" value={delivery} />
-          <Row label="Night Fee" value={nightFee} />
-          <Row label="Tax (5%)" value={tax} />
+        {bill.items.map(
+          (item) => (
+            <div
+              key={
+                item.surplus_id
+              }
+              className="order-item"
+            >
+              <div>
+                <strong>
+                  {item.item}
+                </strong>
 
-          <hr style={{ margin: "15px 0", borderColor: "#333" }} />
+                <p>
+                  ₹
+                  {
+                    item.unit_price
+                  }{" "}
+                  ×{" "}
+                  {
+                    item.quantity
+                  }
+                </p>
+              </div>
 
-          <Row label="Total" value={total} big />
+              <strong>
+                ₹
+                {
+                  item.subtotal
+                }
+              </strong>
+            </div>
+          )
+        )}
+
+        <hr />
+
+        <div className="bill-row">
+          <span>
+            Subtotal
+          </span>
+
+          <span>
+            ₹{bill.subtotal}
+          </span>
         </div>
 
-        {/* 💰 METHODS */}
+        <div className="bill-row">
+          <span>
+            Tax
+          </span>
 
-        <div style={methods}>
-          <h3>Select Payment Method</h3>
-
-          <MethodCard
-            title="Cash on Delivery"
-            desc="Pay when order arrives"
-            selected={method === "COD"}
-            onClick={() => setMethod("COD")}
-          />
-
-          <MethodCard
-            title="Pay Online"
-            desc="UPI / Card / NetBanking"
-            selected={method === "ONLINE"}
-            onClick={() => setMethod("ONLINE")}
-          />
+          <span>
+            ₹{bill.tax}
+          </span>
         </div>
 
-        {/* 🚀 BUTTON */}
+        <div className="bill-row">
+          <span>
+            Delivery Fee
+          </span>
 
-        <button style={btn} onClick={placeOrder} disabled={loading}>
-          {loading ? "Processing..." : `Pay ₹${total}`}
+          <span>
+            ₹
+            {
+              bill.delivery_fee
+            }
+          </span>
+        </div>
+
+        <div className="bill-row">
+          <span>
+            Night Fee
+          </span>
+
+          <span>
+            ₹
+            {
+              bill.night_fee
+            }
+          </span>
+        </div>
+
+        <hr />
+
+        <div className="bill-row total-row">
+          <strong>
+            Total
+          </strong>
+
+          <strong>
+            ₹{bill.total}
+          </strong>
+        </div>
+      </div>
+
+      <div className="payment-actions">
+
+        {/* ================= COD ================= */}
+
+        <button
+          onClick={
+            placeCodOrder
+          }
+          disabled={
+            paymentLoading
+          }
+        >
+          {paymentLoading
+            ? "Processing..."
+            : "Cash on Delivery"}
         </button>
+
+        {/* ================= REAL RAZORPAY ================= */}
+
+        <button
+          onClick={
+            handleOnlinePayment
+          }
+          disabled={
+            paymentLoading
+          }
+        >
+          {paymentLoading
+            ? "Processing..."
+            : `Pay ₹${bill.total}`}
+        </button>
+
+        {/* ================= DEVELOPMENT ONLY ================= */}
+
+        <button
+          onClick={
+            simulateSuccessfulPayment
+          }
+          disabled={
+            paymentLoading
+          }
+          style={{
+            marginTop: "12px",
+            border:
+              "1px dashed #00ff88",
+            background:
+              "rgba(0, 255, 136, 0.08)",
+            color: "#00ff88",
+          }}
+        >
+          {paymentLoading
+            ? "Processing..."
+            : "🧪 Simulate Successful Payment"}
+        </button>
+
       </div>
     </div>
   );
 }
 
-/* ============================================================
-   SMALL COMPONENTS
-============================================================ */
-
-function Row({ label, value, big }) {
-  return (
-    <div
-      style={{
-        display: "flex",
-        justifyContent: "space-between",
-        fontWeight: big ? "bold" : "normal",
-        fontSize: big ? 18 : 14,
-        marginTop: 6,
-      }}
-    >
-      <span>{label}</span>
-      <span>₹{value}</span>
-    </div>
-  );
-}
-
-function MethodCard({ title, desc, selected, onClick }) {
-  return (
-    <div
-      onClick={onClick}
-      style={{
-        background: selected ? "#00ff88" : "#1a1a1a",
-        color: selected ? "#000" : "#fff",
-        padding: 15,
-        borderRadius: 12,
-        cursor: "pointer",
-        marginTop: 10,
-        border: selected ? "none" : "1px solid #333",
-      }}
-    >
-      <strong>{title}</strong>
-      <p style={{ margin: 0, fontSize: 13 }}>{desc}</p>
-    </div>
-  );
-}
-
-/* ============================================================
-   STYLES
-============================================================ */
-
-const page = {
- minHeight: "100vh",
-display: "flex",
-alignItems: "center",
-justifyContent: "center",
-paddingTop: 80,   // ⭐ IMPORTANT
-boxSizing: "border-box",
-
-};
-
-const card = {
-  background: "#111",
-  padding: 30,
-  borderRadius: 16,
-  width: 380,
-  boxShadow: "0 0 30px rgba(0,255,136,0.15)",
-};
-
-const bill = {
-  background: "#1a1a1a",
-  padding: 15,
-  borderRadius: 12,
-};
-
-const methods = {
-  marginTop: 20,
-};
-
-const btn = {
-  marginTop: 20,
-  width: "100%",
-  padding: 16,
-  background: "#00ff88",
-  border: "none",
-  fontWeight: "bold",
-  borderRadius: 12,
-  fontSize: 16,
-  cursor: "pointer",
-};
+export default PaymentPage;

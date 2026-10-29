@@ -1,171 +1,161 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
-from datetime import datetime, time
-import pytz
-from math import radians, cos, sin, sqrt, atan2
 
-from app.db.deps import get_db
-from app.db.models import Surplus, Restaurant
-from app.services.jwt_service import decode_access_token
+from app.db.database import SessionLocal
+from app.db.models import Restaurant, Surplus
 from app.models.surplus_schema import SurplusCreate
+from app.services.jwt_service import decode_access_token
+from app.services.surplus_service import get_discounted_price, is_expired
 
-router = APIRouter(tags=["Surplus"])
+
+router = APIRouter(prefix="/surplus", tags=["Surplus"])
 security = HTTPBearer()
 
-IST = pytz.timezone("Asia/Kolkata")
 
-# --------------------------------------------------
-# 🌍 DISTANCE FUNCTION
-# --------------------------------------------------
-def distance_km(lat1, lon1, lat2, lon2):
-    R = 6371
-    dlat = radians(lat2 - lat1)
-    dlon = radians(lon2 - lon1)
-
-    a = sin(dlat/2)**2 + cos(radians(lat1)) * cos(radians(lat2)) * sin(dlon/2)**2
-    c = 2 * atan2(sqrt(a), sqrt(1-a))
-
-    return R * c
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
 
 
-# --------------------------------------------------
-# 🌙 MARKET TIME (11 PM — 3 AM)
-# --------------------------------------------------
-def is_market_open():
-    now = datetime.now(IST).time()
-    return now >= time(23, 0) or now <= time(3, 0)
-
-
-# --------------------------------------------------
-# 💰 DYNAMIC DISCOUNT (10% → 50%)
-# --------------------------------------------------
-def calculate_discount():
-    now = datetime.now(IST).time()
-    start = time(23, 0)
-    total_minutes = 4 * 60  # 240 minutes
-
-    if now >= start:
-        minutes_passed = (now.hour - 23) * 60 + now.minute
-    else:
-        minutes_passed = (now.hour + 1) * 60 + now.minute
-
-    progress = max(0, min(minutes_passed / total_minutes, 1))
-    discount = 10 + progress * 40  # 10 → 50%
-
-    return round(discount)
-
-
-# --------------------------------------------------
-# ➕ CREATE SURPLUS ITEM (Restaurant side)
-# --------------------------------------------------
-@router.post("/surplus")
-def create_surplus_item(
-    data: SurplusCreate,
+def get_restaurant_from_token(
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
-    token = credentials.credentials
-    payload = decode_access_token(token)
+    payload = decode_access_token(credentials.credentials)
 
-    if payload is None:
-        raise HTTPException(status_code=401, detail="Invalid token")
+    if not payload:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired authentication token.",
+        )
 
-    restaurant = db.query(Restaurant).filter(
-        Restaurant.email == payload.get("sub")
-    ).first()
+    restaurant_id = payload.get("sub")
+    if restaurant_id is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication token is missing the restaurant ID.",
+        )
 
-    if not restaurant:
-        raise HTTPException(status_code=404, detail="Restaurant not found")
+    try:
+        restaurant_id = int(restaurant_id)
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication token contains an invalid restaurant ID.",
+        )
+
+    restaurant = (
+        db.query(Restaurant)
+        .filter(Restaurant.id == restaurant_id)
+        .first()
+    )
+
+    if restaurant is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Restaurant account was not found for this token.",
+        )
+
+    return restaurant
+
+
+@router.post("")
+def create_surplus(
+    data: SurplusCreate,
+    restaurant: Restaurant = Depends(get_restaurant_from_token),
+    db: Session = Depends(get_db),
+):
+    now = datetime.utcnow()
+    expires_at = now + timedelta(minutes=data.expires_in_minutes)
+
+    initial_discounted_price = get_discounted_price(
+        original_price=data.original_price,
+        listed_at=now,
+        expires_at=expires_at,
+        now=now,
+    )
 
     surplus = Surplus(
         restaurant_id=restaurant.id,
         item=data.item,
         original_price=data.original_price,
-        expires_in_minutes=data.expires_in_minutes
+        quantity_available=data.quantity_available,
+        listed_at=now,
+        expires_at=expires_at,
+        discount_price=initial_discounted_price,
     )
 
-    db.add(surplus)
-    db.commit()
-    db.refresh(surplus)
+    try:
+        db.add(surplus)
+        db.commit()
+        db.refresh(surplus)
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Could not create the surplus listing.",
+        )
 
-    return {"message": "Item added", "id": surplus.id}
+    return {
+        "message": "Surplus listing created successfully.",
+        "surplus_id": surplus.id,
+        "item": surplus.item,
+        "original_price": float(surplus.original_price),
+        "discounted_price": float(initial_discounted_price),
+        "quantity_available": surplus.quantity_available,
+        "listed_at": surplus.listed_at,
+        "expires_at": surplus.expires_at,
+    }
 
 
-# --------------------------------------------------
-# 🌍 PUBLIC MARKETPLACE
-# --------------------------------------------------
-@router.get("/surplus/public")
-def list_public_surplus(db: Session = Depends(get_db)):
+@router.get("/public")
+def get_public_surplus(db: Session = Depends(get_db)):
+    now = datetime.utcnow()
 
-    if not is_market_open():
-        return {"message": "Marketplace opens at 11 PM"}
-
-    items = (
-        db.query(Surplus)
-        .join(Restaurant)
-        .filter(Restaurant.is_verified == True)
+    listings = (
+        db.query(Surplus, Restaurant)
+        .join(Restaurant, Surplus.restaurant_id == Restaurant.id)
+        .filter(
+            Restaurant.is_verified == 1,
+            Surplus.quantity_available > 0,
+        )
         .all()
     )
 
-    result = []
+    results = []
 
-    for i in items:
-
-        # ⏰ Expired items auto-hidden
-        if i.expires_in_minutes <= 0:
+    for surplus, restaurant in listings:
+        if surplus.listed_at is None or surplus.expires_at is None:
             continue
 
-        discount = calculate_discount()
-        discount_price = round(i.original_price * (1 - discount / 100))
-
-        result.append({
-            "id": i.id,
-            "restaurant": i.restaurant.name,
-            "verified": i.restaurant.is_verified,
-            "fssai": i.restaurant.fssai_number,
-            "item": i.item,
-            "original_price": i.original_price,
-            "discount_percentage": discount,
-            "discount_price": discount_price,
-            "expires_in_minutes": i.expires_in_minutes
-        })
-
-    return result
-
-
-# --------------------------------------------------
-# 📍 NEARBY SURPLUS
-# --------------------------------------------------
-@router.get("/surplus/nearby")
-def nearby_surplus(lat: float, lon: float, db: Session = Depends(get_db)):
-
-    items = db.query(Surplus).join(Restaurant).all()
-    result = []
-
-    for i in items:
-
-        if i.expires_in_minutes <= 0:
+        if is_expired(surplus.expires_at, now):
             continue
 
-        dist = distance_km(
-            lat, lon,
-            i.restaurant.latitude,
-            i.restaurant.longitude
+        current_price = get_discounted_price(
+            original_price=surplus.original_price,
+            listed_at=surplus.listed_at,
+            expires_at=surplus.expires_at,
+            now=now,
         )
 
-        if dist <= i.restaurant.delivery_radius_km:
+        results.append(
+            {
+                "id": surplus.id,
+                "item": surplus.item,
+                "original_price": float(surplus.original_price),
+                "discounted_price": float(current_price),
+                "quantity_available": surplus.quantity_available,
+                "restaurant_id": restaurant.id,
+                "restaurant_name": restaurant.name,
+                "listed_at": surplus.listed_at,
+                "expires_at": surplus.expires_at,
+            }
+        )
 
-            discount = calculate_discount()
-            price = round(i.original_price * (1 - discount / 100))
-
-            result.append({
-                "id": i.id,
-                "restaurant": i.restaurant.name,
-                "distance_km": round(dist, 2),
-                "item": i.item,
-                "discount_price": price
-            })
-
-    return result
-
+    return results

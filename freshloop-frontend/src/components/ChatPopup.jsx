@@ -3,93 +3,120 @@ import { useState } from "react";
 export default function ChatPopup() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
-  const [messages, setMessages] = useState([
-    { from: "bot", text: "Hi 👋 Welcome to FreshLoop Support" },
-  ]);
 
-  /* ==============================
-     SEND MESSAGE → BACKEND
-  ============================== */
+  const [messages, setMessages] = useState([
+    {
+      from: "bot",
+      text: "Hi 👋 Welcome to NightBite Support.",
+    },
+  ]);
 
   const sendMessage = async () => {
     if (!input.trim()) return;
 
-    const userMsg = { from: "user", text: input };
-    setMessages((prev) => [...prev, userMsg]);
+    const message = input.trim();
+
+    setMessages((prev) => [
+      ...prev,
+      {
+        from: "user",
+        text: message,
+      },
+    ]);
+
+    setInput("");
 
     try {
-      const res = await fetch("http://127.0.0.1:8000/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: input }),
-      });
+      const res = await fetch(
+        `${import.meta.env.VITE_API_URL}/chat`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            message,
+          }),
+        }
+      );
 
       const data = await res.json();
 
       setMessages((prev) => [
         ...prev,
-        { from: "bot", text: data.reply },
+        {
+          from: "bot",
+          text: data.reply || "I couldn't process that request.",
+        },
       ]);
     } catch {
       setMessages((prev) => [
         ...prev,
-        { from: "bot", text: "Server error ❌" },
+        {
+          from: "bot",
+          text: "Server error. Please try again.",
+        },
       ]);
     }
-
-    setInput("");
   };
 
   return (
     <>
-      {/* ===== FLOATING BUTTON ===== */}
-      <button style={floatingBtn} onClick={() => setOpen(!open)}>
+      <button
+        style={floatingBtn}
+        onClick={() => setOpen((prev) => !prev)}
+        aria-label="Open NightBite support"
+      >
         💬
       </button>
 
-      {/* ===== CHAT WINDOW ===== */}
       {open && (
         <div style={chatBox}>
           <div style={header}>
-            FreshLoop Support
-            <span
+            <span>NightBite Support</span>
+
+            <button
               style={close}
               onClick={() => setOpen(false)}
+              aria-label="Close support"
             >
               ✕
-            </span>
+            </button>
           </div>
 
-          {/* Messages */}
           <div style={messagesBox}>
-            {messages.map((m, i) => (
+            {messages.map((message, index) => (
               <div
-                key={i}
+                key={index}
                 style={
-                  m.from === "user"
-                    ? userMsgStyle
-                    : botMsgStyle
+                  message.from === "user"
+                    ? userMessage
+                    : botMessage
                 }
               >
-                {m.text}
+                {message.text}
               </div>
             ))}
           </div>
 
-          {/* Input */}
           <div style={inputBar}>
             <input
               style={inputStyle}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Type your message..."
-              onKeyDown={(e) =>
-                e.key === "Enter" && sendMessage()
-              }
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  sendMessage();
+                }
+              }}
             />
 
-            <button style={sendBtn} onClick={sendMessage}>
-              ➤
+            <button
+              style={sendButton}
+              onClick={sendMessage}
+            >
+              →
             </button>
           </div>
         </div>
@@ -99,96 +126,112 @@ export default function ChatPopup() {
 }
 
 /* =========================
-   PREMIUM STYLES
+   STYLES
 ========================= */
 
 const floatingBtn = {
   position: "fixed",
   bottom: 24,
   right: 24,
-  width: 60,
-  height: 60,
+  width: 58,
+  height: 58,
   borderRadius: "50%",
-  border: "none",
-  fontSize: 24,
+  border: "1px solid rgba(198,164,90,0.6)",
+  background: "#0d0d0d",
+  color: "#c6a45a",
+  fontSize: 23,
   cursor: "pointer",
-  background: "linear-gradient(135deg,#00ff88,#00cc66)",
-  boxShadow: "0 0 20px rgba(0,255,136,0.8)",
+  boxShadow: "0 12px 35px rgba(0,0,0,0.5)",
   zIndex: 9999,
 };
 
 const chatBox = {
   position: "fixed",
-  bottom: 100,
+  bottom: 95,
   right: 24,
-  width: 320,
-  height: 420,
-  background: "#111",
+  width: 330,
+  height: 430,
+  background: "#0c0c0c",
   borderRadius: 18,
   display: "flex",
   flexDirection: "column",
-  boxShadow: "0 0 40px rgba(0,255,136,0.4)",
+  border: "1px solid rgba(198,164,90,0.28)",
+  boxShadow: "0 25px 70px rgba(0,0,0,0.7)",
   overflow: "hidden",
   zIndex: 9999,
 };
 
 const header = {
-  padding: 14,
-  background: "#00ff88",
-  color: "black",
-  fontWeight: "bold",
+  padding: 16,
+  background: "#15130f",
+  color: "#d8bb77",
+  fontWeight: 700,
   display: "flex",
   justifyContent: "space-between",
+  alignItems: "center",
+  borderBottom: "1px solid rgba(198,164,90,0.18)",
 };
 
 const close = {
+  border: "none",
+  background: "transparent",
+  color: "#aaa",
   cursor: "pointer",
+  fontSize: 16,
 };
 
 const messagesBox = {
   flex: 1,
-  padding: 12,
+  padding: 14,
   overflowY: "auto",
+  display: "flex",
+  flexDirection: "column",
+  gap: 8,
 };
 
-const userMsgStyle = {
+const userMessage = {
   alignSelf: "flex-end",
-  background: "#00ff88",
-  color: "black",
-  padding: 10,
+  background: "#c6a45a",
+  color: "#080808",
+  padding: "10px 12px",
   borderRadius: 12,
-  marginBottom: 8,
   maxWidth: "80%",
+  fontSize: 14,
 };
 
-const botMsgStyle = {
+const botMessage = {
   alignSelf: "flex-start",
-  background: "#222",
-  color: "white",
-  padding: 10,
+  background: "#202020",
+  color: "#eee",
+  padding: "10px 12px",
   borderRadius: 12,
-  marginBottom: 8,
   maxWidth: "80%",
+  fontSize: 14,
 };
 
 const inputBar = {
   display: "flex",
-  borderTop: "1px solid #333",
+  padding: 10,
+  borderTop: "1px solid #292929",
+  gap: 8,
 };
 
 const inputStyle = {
   flex: 1,
-  padding: 12,
-  border: "none",
+  padding: "10px 12px",
+  borderRadius: 8,
+  border: "1px solid #292929",
   outline: "none",
-  background: "#1a1a1a",
-  color: "white",
+  background: "#171717",
+  color: "#fff",
 };
 
-const sendBtn = {
-  padding: "0 16px",
-  background: "#00ff88",
-  border: "none",
+const sendButton = {
+  width: 44,
+  borderRadius: 8,
+  border: "1px solid rgba(198,164,90,0.5)",
+  background: "#c6a45a",
+  color: "#080808",
   cursor: "pointer",
-  fontWeight: "bold",
+  fontWeight: 800,
 };

@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+const API_URL =
+  import.meta.env.VITE_API_URL ||
+  "http://127.0.0.1:8000";
+
 export default function StudentRegister() {
   const navigate = useNavigate();
 
@@ -15,48 +19,124 @@ export default function StudentRegister() {
   const [loading, setLoading] = useState(false);
 
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    setForm({
+      ...form,
+      [e.target.name]: e.target.value,
+    });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (
+      !form.name.trim() ||
+      !form.email.trim() ||
+      !form.password ||
+      !form.student_id.trim() ||
+      !form.college_name.trim()
+    ) {
+      alert("Please fill in all fields.");
+      return;
+    }
+
     setLoading(true);
 
     const payload = {
-      name: form.name,
-      email: form.email,
+      name: form.name.trim(),
+      email: form.email.trim(),
       password: form.password,
       user_type: "student",
-      student_id: form.student_id,
-      college_name: form.college_name,
+      student_id: form.student_id.trim(),
+      college_name: form.college_name.trim(),
     };
 
     try {
       const res = await fetch(
-        "http://127.0.0.1:8000/customer/register",
+        `${API_URL}/customer/register`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+          },
           body: JSON.stringify(payload),
         }
       );
 
       const data = await res.json();
 
-      if (res.ok) {
-        alert("Student registered successfully ✅");
-
-        // 🔥 SAVE DATA FOR LOGIN
-        localStorage.setItem("name", form.name);
-        localStorage.setItem("userType", "student");
-
-        navigate("/login");
-      } else {
-        alert(data.detail || "Registration failed ❌");
+      if (!res.ok) {
+        alert(
+          data.detail ||
+            "Registration failed ❌"
+        );
+        return;
       }
+
+      /*
+       * Backend registration now returns
+       * an access token.
+       *
+       * The user is automatically logged in.
+       */
+      if (!data.access_token) {
+        alert(
+          "Account was created, but login token was not received."
+        );
+        return;
+      }
+
+      // Save authentication token
+      localStorage.setItem(
+        "token",
+        data.access_token
+      );
+
+      // Save customer information
+      const user = {
+        role: "customer",
+        name: form.name.trim(),
+        email: form.email.trim(),
+        userType: "student",
+        studentId: form.student_id.trim(),
+        collegeName: form.college_name.trim(),
+      };
+
+      localStorage.setItem(
+        "user",
+        JSON.stringify(user)
+      );
+
+      // Keep these for existing UI code
+      localStorage.setItem(
+        "name",
+        form.name.trim()
+      );
+
+      localStorage.setItem(
+        "userType",
+        "student"
+      );
+
+      alert(
+        "Account created successfully 🎉"
+      );
+
+      /*
+       * IMPORTANT:
+       * Do NOT go to /login.
+       *
+       * The user is already authenticated.
+       */
+      navigate("/restaurants");
     } catch (error) {
-      console.error(error);
-      alert("Server error — check backend");
+      console.error(
+        "Student registration error:",
+        error
+      );
+
+      alert(
+        "Server error — check whether the backend is running."
+      );
     } finally {
       setLoading(false);
     }
@@ -65,47 +145,74 @@ export default function StudentRegister() {
   return (
     <div style={page}>
       <div style={card}>
-        <h1 style={title}>🎓 Student Registration</h1>
-        <p style={subtitle}>Join the community</p>
+        <h1 style={title}>
+          🎓 Student Registration
+        </h1>
 
-        <form onSubmit={handleSubmit} style={formStyle}>
-          <Input placeholder="Full Name" name="name" onChange={handleChange} />
+        <p style={subtitle}>
+          Join the community
+        </p>
+
+        <form
+          onSubmit={handleSubmit}
+          style={formStyle}
+        >
+          <Input
+            placeholder="Full Name"
+            name="name"
+            value={form.name}
+            onChange={handleChange}
+          />
 
           <Input
             placeholder="E-mail"
             name="email"
             type="email"
+            value={form.email}
             onChange={handleChange}
           />
 
-          {/* PASSWORD AFTER EMAIL */}
           <Input
             placeholder="Password"
             name="password"
             type="password"
+            value={form.password}
             onChange={handleChange}
           />
 
           <Input
             placeholder="Student ID"
             name="student_id"
+            value={form.student_id}
             onChange={handleChange}
           />
 
           <Input
             placeholder="College Name"
             name="college_name"
+            value={form.college_name}
             onChange={handleChange}
           />
 
-          <button style={button} disabled={loading}>
-            {loading ? "Creating..." : "Create Account"}
+          <button
+            type="submit"
+            style={button}
+            disabled={loading}
+          >
+            {loading
+              ? "Creating..."
+              : "Create Account"}
           </button>
         </form>
 
         <p style={loginText}>
           Already have an account?{" "}
-          <span style={loginLink} onClick={() => navigate("/login")}>
+          <span
+            style={loginLink}
+            onClick={() =>
+              navigate("/login")
+            }
+          >
             Log in
           </span>
         </p>
@@ -114,7 +221,13 @@ export default function StudentRegister() {
   );
 }
 
-function Input({ placeholder, name, type = "text", onChange }) {
+function Input({
+  placeholder,
+  name,
+  type = "text",
+  value,
+  onChange,
+}) {
   return (
     <div style={inputWrap}>
       <input
@@ -122,6 +235,7 @@ function Input({ placeholder, name, type = "text", onChange }) {
         placeholder={placeholder}
         name={name}
         type={type}
+        value={value}
         onChange={onChange}
         required
       />
@@ -152,15 +266,28 @@ const card = {
     "0 0 35px rgba(0,255,136,0.25), 0 20px 60px rgba(0,0,0,0.8)",
 };
 
-const title = { textAlign: "center", marginBottom: 6 };
-const subtitle = { textAlign: "center", opacity: 0.7, marginBottom: 25 };
+const title = {
+  textAlign: "center",
+  marginBottom: 6,
+};
 
-const formStyle = { display: "flex", flexDirection: "column", gap: 14 };
+const subtitle = {
+  textAlign: "center",
+  opacity: 0.7,
+  marginBottom: 25,
+};
+
+const formStyle = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 14,
+};
 
 const inputWrap = {
   borderRadius: 10,
   border: "2px solid #00ff88",
-  boxShadow: "0 0 12px rgba(0,255,136,0.4)",
+  boxShadow:
+    "0 0 12px rgba(0,255,136,0.4)",
 };
 
 const input = {
@@ -171,6 +298,7 @@ const input = {
   background: "transparent",
   color: "white",
   fontSize: 16,
+  boxSizing: "border-box",
 };
 
 const button = {
@@ -178,15 +306,21 @@ const button = {
   padding: "14px",
   borderRadius: 10,
   border: "none",
-  background: "linear-gradient(135deg,#00ff88,#00cc66)",
+  background:
+    "linear-gradient(135deg,#00ff88,#00cc66)",
   color: "black",
   fontWeight: "bold",
   fontSize: 17,
   cursor: "pointer",
-  boxShadow: "0 0 20px rgba(0,255,136,0.6)",
+  boxShadow:
+    "0 0 20px rgba(0,255,136,0.6)",
 };
 
-const loginText = { textAlign: "center", marginTop: 20, opacity: 0.8 };
+const loginText = {
+  textAlign: "center",
+  marginTop: 20,
+  opacity: 0.8,
+};
 
 const loginLink = {
   color: "#00ff88",

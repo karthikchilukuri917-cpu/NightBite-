@@ -1,86 +1,79 @@
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from app.services.restaurant_service import (
-    create_restaurant,
-    authenticate_restaurant
-)
 from app.services.jwt_service import create_access_token
-
+from app.services.restaurant_service import (
+    authenticate_restaurant,
+    create_restaurant,
+)
 
 router = APIRouter(
     prefix="/auth",
-    tags=["Restaurant Auth"]
+    tags=["Restaurant Auth"],
 )
 
 
-# -----------------------------
-# Schemas
-# -----------------------------
-
 class RestaurantRegister(BaseModel):
-    owner_name: str
-    restaurant_name: str
-    place: str
-    email: str
-    password: str
-    fssai_number: str
+    owner_name: str = Field(min_length=1)
+    restaurant_name: str = Field(min_length=1)
+    place: str = Field(min_length=1)
+    city: str = Field(min_length=1)
+    email: str = Field(min_length=3)
+    password: str = Field(min_length=6)
+    fssai_number: str = Field(min_length=1)
 
 
 class LoginRequest(BaseModel):
-    email: str
-    password: str
+    email: str = Field(min_length=3)
+    password: str = Field(min_length=1)
 
-
-# -----------------------------
-# Register restaurant
-# -----------------------------
 
 @router.post("/register")
 def register_restaurant(data: RestaurantRegister):
-
-    success = create_restaurant(
+    restaurant = create_restaurant(
         owner_name=data.owner_name,
         restaurant_name=data.restaurant_name,
         place=data.place,
+        city=data.city,
         email=data.email,
         password=data.password,
-        fssai_number=data.fssai_number
+        fssai_number=data.fssai_number,
     )
 
-    if not success:
+    if restaurant is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Restaurant already exists"
+            detail="Restaurant already exists",
         )
+
+    token = create_access_token({"sub": str(restaurant.id)})
 
     return {
         "message": "Restaurant registered successfully",
-        "email": data.email
+        "email": restaurant.email,
+        "restaurant_name": restaurant.name,
+        "access_token": token,
+        "token_type": "bearer",
     }
 
 
-# -----------------------------
-# Login restaurant
-# -----------------------------
-
 @router.post("/login")
 def login_restaurant(data: LoginRequest):
-
-    is_valid = authenticate_restaurant(
+    restaurant = authenticate_restaurant(
         data.email,
-        data.password
+        data.password,
     )
 
-    if not is_valid:
+    if restaurant is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid credentials"
+            detail="Invalid credentials",
         )
 
-    token = create_access_token({"sub": data.email})
+    token = create_access_token({"sub": str(restaurant.id)})
 
     return {
         "access_token": token,
-        "token_type": "bearer"
+        "token_type": "bearer",
+        "restaurant_name": restaurant.name,
     }

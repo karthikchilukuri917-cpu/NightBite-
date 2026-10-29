@@ -19,7 +19,7 @@ export default function RegisterEmployee() {
     e.preventDefault();
 
     const res = await fetch(
-      "http://127.0.0.1:8000/customer/register",
+      `${import.meta.env.VITE_API_URL}/customer/register`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },

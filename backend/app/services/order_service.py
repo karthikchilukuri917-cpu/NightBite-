@@ -1,36 +1,179 @@
-from app.db.database import SessionLocal
-from app.db.models import Order
+from sqlalchemy.orm import Session
+
+from app.db.models import Order, OrderItem, Surplus
+from app.services.surplus_service import get_discounted_price, is_expired
 
 
-def create_order(
+TAX_RATE = 0.05
+DELIVERY_FEE = 30.0
+NIGHT_FEE = 15.0
+
+
+def create_orders(
+    db: Session,
     customer_id: int,
-    restaurant_id: int,
-    surplus_id: int,
-    quantity: int,
-    total_price: float
+    items: list[dict],
+    payment_method: str,
+    razorpay_order_id: str | None = None,
+    razorpay_payment_id: str | None = None,
 ):
+    """
+    Create one Order containing multiple OrderItems.
 
-    db = SessionLocal()
+    Prices are recalculated server-side after locking the surplus rows.
+    Stock changes and order records are committed in one transaction.
+    """
 
-    order = Order(
-        customer_id=customer_id,
-        restaurant_id=restaurant_id,
-        surplus_id=surplus_id,
-        quantity=quantity,
-        total_price=total_price
+    if not items:
+        raise ValueError("Cart is empty")
+
+    if payment_method not in {"COD", "RAZORPAY"}:
+        raise ValueError("Invalid payment method")
+
+    # Validate and normalize cart identifiers and quantities first.
+    requested_quantities = {}
+    for cart_item in items:
+        surplus_id = cart_item.get("surplus_id")
+        quantity = cart_item.get("quantity")
+
+        try:
+            surplus_id = int(surplus_id)
+            quantity = int(quantity)
+        except (TypeError, ValueError):
+            raise ValueError("Invalid surplus_id or quantity")
+
+        if quantity <= 0:
+            raise ValueError("Quantity must be greater than zero")
+
+        # Aggregate duplicate cart lines so stock is checked correctly.
+        requested_quantities[surplus_id] = (
+            requested_quantities.get(surplus_id, 0) + quantity
+        )
+
+    locked_items = []
+
+    try:
+        # Lock rows in a consistent ID order to reduce deadlock risk.
+        for surplus_id in sorted(requested_quantities):
+            quantity = requested_quantities[surplus_id]
+
+            surplus = (
+                db.query(Surplus)
+                .filter(Surplus.id == surplus_id)
+                .with_for_update()
+                .first()
+            )
+
+            if surplus is None:
+                raise ValueError(f"Surplus item {surplus_id} not found")
+
+            if surplus.listed_at is None or surplus.expires_at is None:
+                raise ValueError(
+                    f"{surplus.item} is missing listing or expiry timestamps"
+                )
+
+            if is_expired(surplus.expires_at):
+                raise ValueError(f"{surplus.item} has expired")
+
+            if surplus.quantity_available <= 0:
+                raise ValueError(f"{surplus.item} is out of stock")
+
+            if quantity > surplus.quantity_available:
+                raise ValueError(
+                    f"Only {surplus.quantity_available} of "
+                    f"{surplus.item} available"
+                )
+
+            unit_price, discount_percentage = get_discounted_price(
+                original_price=surplus.original_price,
+                listed_at=surplus.listed_at,
+                expires_at=surplus.expires_at,
+            )
+
+            item_subtotal = round(unit_price * quantity, 2)
+
+            locked_items.append(
+                {
+                    "surplus": surplus,
+                    "quantity": quantity,
+                    "unit_price": unit_price,
+                    "discount_percentage": discount_percentage,
+                    "subtotal": item_subtotal,
+                }
+            )
+
+        if not locked_items:
+            raise ValueError("Cart is empty")
+
+        restaurant_ids = {
+            entry["surplus"].restaurant_id for entry in locked_items
+        }
+        if len(restaurant_ids) > 1:
+            raise ValueError(
+                "All items in one order must belong to the same restaurant"
+            )
+
+        # Compute all financial values from the same locked, current prices.
+        subtotal = round(
+            sum(entry["subtotal"] for entry in locked_items),
+            2,
+        )
+        tax = round(subtotal * TAX_RATE, 2)
+        total = round(subtotal + DELIVERY_FEE + NIGHT_FEE + tax, 2)
+        restaurant_id = next(iter(restaurant_ids))
+
+        order = Order(
+            customer_id=customer_id,
+            restaurant_id=restaurant_id,
+            subtotal=subtotal,
+            tax=tax,
+            delivery_fee=DELIVERY_FEE,
+            night_fee=NIGHT_FEE,
+            total_price=total,
+            status="PLACED" if payment_method == "COD" else "PAID",
+            payment_method=payment_method,
+            razorpay_order_id=razorpay_order_id,
+            razorpay_payment_id=razorpay_payment_id,
+        )
+
+        db.add(order)
+        db.flush()
+
+        for entry in locked_items:
+            surplus = entry["surplus"]
+            quantity = entry["quantity"]
+
+            db.add(
+                OrderItem(
+                    order_id=order.id,
+                    surplus_id=surplus.id,
+                    restaurant_id=surplus.restaurant_id,
+                    quantity=quantity,
+                    unit_price=entry["unit_price"],
+                    subtotal=entry["subtotal"],
+                )
+            )
+
+            surplus.quantity_available -= quantity
+
+        db.commit()
+        db.refresh(order)
+        return order
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+def get_customer_orders(
+    db: Session,
+    customer_id: int,
+):
+    """Return all orders belonging to a customer."""
+
+    return (
+        db.query(Order)
+        .filter(Order.customer_id == customer_id)
+        .order_by(Order.created_at.desc())
+        .all()
     )
-
-    db.add(order)
-    db.commit()
-    db.refresh(order)
-
-    return order
-
-
-def get_customer_orders(customer_id: int):
-
-    db = SessionLocal()
-
-    return db.query(Order).filter(
-        Order.customer_id == customer_id
-    ).all()

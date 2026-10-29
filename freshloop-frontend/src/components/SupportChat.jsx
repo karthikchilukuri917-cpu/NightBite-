@@ -3,77 +3,106 @@ import { useState } from "react";
 export default function SupportChat() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
+
   const [messages, setMessages] = useState([
-    { text: "👋 Hi! How can I help you?", from: "bot" },
+    {
+      text: "👋 Hi! How can I help you?",
+      from: "bot",
+    },
   ]);
 
   const sendMessage = async () => {
     if (!input.trim()) return;
 
-    const userMsg = { text: input, from: "user" };
-    setMessages((m) => [...m, userMsg]);
+    const message = input.trim();
+
+    setMessages((prev) => [
+      ...prev,
+      {
+        text: message,
+        from: "user",
+      },
+    ]);
+
     setInput("");
 
     try {
-      const res = await fetch("http://127.0.0.1:8000/chat/", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: input }),
-      });
+      const res = await fetch(
+        `${import.meta.env.VITE_API_URL}/chat/`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            message,
+          }),
+        }
+      );
 
       const data = await res.json();
 
-      setMessages((m) => [
-        ...m,
-        { text: data.reply, from: "bot" },
+      setMessages((prev) => [
+        ...prev,
+        {
+          text: data.reply || "I couldn't process that request.",
+          from: "bot",
+        },
       ]);
     } catch {
-      setMessages((m) => [
-        ...m,
-        { text: "⚠️ Server error", from: "bot" },
+      setMessages((prev) => [
+        ...prev,
+        {
+          text: "⚠️ Server error",
+          from: "bot",
+        },
       ]);
     }
   };
 
   return (
     <>
-      {/* 💬 Floating Button */}
       <button
-        onClick={() => setOpen(!open)}
+        onClick={() => setOpen((prev) => !prev)}
         style={chatBtn}
       >
         💬
       </button>
 
-      {/* 🪟 Chat Window */}
       {open && (
         <div style={box}>
           <div style={header}>
-            🤖 FreshLoop Support
-            <span onClick={() => setOpen(false)} style={close}>✕</span>
+            <span>NightBite Support</span>
+
+            <button
+              onClick={() => setOpen(false)}
+              style={close}
+            >
+              ✕
+            </button>
           </div>
 
           <div style={messagesBox}>
-            {messages.map((m, i) => (
+            {messages.map((message, index) => (
               <div
-                key={i}
+                key={index}
                 style={{
                   ...msg,
                   alignSelf:
-                    m.from === "user"
+                    message.from === "user"
                       ? "flex-end"
                       : "flex-start",
                   background:
-                    m.from === "user"
-                      ? "#00ff88"
+                    message.from === "user"
+                      ? "#c6a45a"
                       : "#222",
                   color:
-                    m.from === "user"
-                      ? "#000"
+                    message.from === "user"
+                      ? "#080808"
                       : "#fff",
                 }}
               >
-                {m.text}
+                {message.text}
               </div>
             ))}
           </div>
@@ -82,11 +111,20 @@ export default function SupportChat() {
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  sendMessage();
+                }
+              }}
               placeholder="Type a message..."
               style={inputStyle}
             />
-            <button onClick={sendMessage} style={send}>
-              Send
+
+            <button
+              onClick={sendMessage}
+              style={send}
+            >
+              →
             </button>
           </div>
         </div>
@@ -95,20 +133,23 @@ export default function SupportChat() {
   );
 }
 
-/* ===== STYLES ===== */
+/* =========================
+   STYLES
+========================= */
 
 const chatBtn = {
   position: "fixed",
   bottom: 20,
-  right: 90, // beside profile
+  right: 90,
   width: 55,
   height: 55,
   borderRadius: "50%",
-  border: "none",
-  fontSize: 24,
-  background: "#00ff88",
+  border: "1px solid rgba(198,164,90,0.55)",
+  fontSize: 23,
+  background: "#0d0d0d",
+  color: "#c6a45a",
   cursor: "pointer",
-  boxShadow: "0 0 15px #00ff88",
+  boxShadow: "0 12px 30px rgba(0,0,0,0.55)",
   zIndex: 1000,
 };
 
@@ -122,21 +163,28 @@ const box = {
   borderRadius: 16,
   display: "flex",
   flexDirection: "column",
-  boxShadow: "0 0 30px rgba(0,255,136,0.4)",
+  border: "1px solid rgba(198,164,90,0.3)",
+  boxShadow: "0 20px 60px rgba(0,0,0,0.7)",
   overflow: "hidden",
   zIndex: 1000,
 };
 
 const header = {
   padding: 14,
-  background: "#00ff88",
-  color: "#000",
+  background: "#15130f",
+  color: "#d8bb77",
   fontWeight: "bold",
   display: "flex",
   justifyContent: "space-between",
+  alignItems: "center",
 };
 
-const close = { cursor: "pointer" };
+const close = {
+  border: "none",
+  background: "transparent",
+  color: "#aaa",
+  cursor: "pointer",
+};
 
 const messagesBox = {
   flex: 1,
@@ -163,14 +211,19 @@ const inputStyle = {
   flex: 1,
   padding: 8,
   borderRadius: 8,
-  border: "none",
+  border: "1px solid #333",
+  background: "#1a1a1a",
+  color: "white",
+  outline: "none",
 };
 
 const send = {
   marginLeft: 8,
-  background: "#00ff88",
+  background: "#c6a45a",
+  color: "#080808",
   border: "none",
-  padding: "8px 12px",
+  padding: "8px 14px",
   borderRadius: 8,
   cursor: "pointer",
+  fontWeight: "bold",
 };

@@ -1,114 +1,467 @@
-from sqlalchemy import Column, Integer, String, Boolean, Float, DateTime, ForeignKey
-from sqlalchemy.orm import relationship
 from datetime import datetime
-restaurant = relationship("Restaurant")
 
-from .database import Base
+from sqlalchemy import (
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+)
+from sqlalchemy.orm import relationship
 
-
-from sqlalchemy import Column, Integer, String, Boolean
 from app.db.database import Base
 
+
+# =========================================================
+# RESTAURANT
+# =========================================================
 
 class Restaurant(Base):
     __tablename__ = "restaurants"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True,
+    )
 
-    owner_name = Column(String, nullable=False)
+    owner_name = Column(
+        String,
+        nullable=False,
+    )
 
-    name = Column(String, nullable=False)  # Restaurant Name
+    name = Column(
+        String,
+        nullable=False,
+    )
 
-    place = Column(String, nullable=False)  # Location
+    place = Column(
+        String,
+        nullable=False,
+    )
 
-    email = Column(String, unique=True, index=True, nullable=False)
+    city = Column(
+        String,
+        nullable=False,
+    )
 
-    hashed_password = Column(String, nullable=False)
+    email = Column(
+        String,
+        unique=True,
+        index=True,
+        nullable=False,
+    )
 
-    fssai_number = Column(String, nullable=False)
+    hashed_password = Column(
+        String,
+        nullable=False,
+    )
 
-    is_verified = Column(Boolean, default=True)
+    fssai_number = Column(
+        String,
+        nullable=False,
+    )
+
+    is_verified = Column(
+        Integer,
+        default=0,
+        nullable=False,
+    )
+
+    latitude = Column(
+        Float,
+        nullable=True,
+    )
+
+    longitude = Column(
+        Float,
+        nullable=True,
+    )
+
+    delivery_radius_km = Column(
+        Float,
+        nullable=True,
+    )
+
+    serving_model = Column(
+        String,
+        nullable=True,
+    )
+
+    created_at = Column(
+        DateTime,
+        default=datetime.utcnow,
+    )
+
+    surplus_items = relationship(
+        "Surplus",
+        back_populates="restaurant",
+    )
+
+    orders = relationship(
+        "Order",
+        back_populates="restaurant",
+    )
 
 
+# =========================================================
+# CUSTOMER
+# =========================================================
 
 class Customer(Base):
     __tablename__ = "customers"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True,
+    )
 
-    name = Column(String)
-    email = Column(String, unique=True, index=True)
-    hashed_password = Column(String)
+    name = Column(
+        String,
+        nullable=False,
+    )
 
-    #  USER TYPE
-    user_type = Column(String)  # "student" or "employee"
+    email = Column(
+        String,
+        unique=True,
+        index=True,
+        nullable=False,
+    )
 
-    #  STUDENT FIELDS
-    student_id = Column(String, nullable=True)
-    college_name = Column(String, nullable=True)
+    hashed_password = Column(
+        String,
+        nullable=False,
+    )
 
-    #  EMPLOYEE FIELDS
-    employee_id = Column(String, nullable=True)
-    company_name = Column(String, nullable=True)
+    user_type = Column(
+        String,
+        nullable=False,
+    )
 
-    created_at = Column(DateTime, default=datetime.utcnow)
+    student_id = Column(
+        String,
+        nullable=True,
+    )
+
+    college_name = Column(
+        String,
+        nullable=True,
+    )
+
+    employee_id = Column(
+        String,
+        nullable=True,
+    )
+
+    company_name = Column(
+        String,
+        nullable=True,
+    )
+
+    created_at = Column(
+        DateTime,
+        default=datetime.utcnow,
+    )
+
+    orders = relationship(
+        "Order",
+        back_populates="customer",
+    )
 
 
-
-from sqlalchemy import Column, Integer, String, Float, ForeignKey
-from sqlalchemy.orm import relationship
-from app.db.database import Base
-
+# =========================================================
+# SURPLUS
+# =========================================================
 
 class Surplus(Base):
     __tablename__ = "surplus_items"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True,
+    )
 
-    restaurant_id = Column(Integer, ForeignKey("restaurants.id"))
+    restaurant_id = Column(
+        Integer,
+        ForeignKey("restaurants.id"),
+        nullable=False,
+    )
 
-    item = Column(String, nullable=False)
+    item = Column(
+        String,
+        nullable=False,
+    )
 
-    original_price = Column(Float, nullable=False)
+    original_price = Column(
+        Float,
+        nullable=False,
+    )
 
-    expires_in_minutes = Column(Integer, nullable=False)
+    discount_percentage = Column(
+        Float,
+        nullable=False,
+    )
 
-    restaurant = relationship("Restaurant")
+    discount_price = Column(
+        Float,
+        nullable=False,
+    )
+
+    quantity_available = Column(
+        Integer,
+        nullable=False,
+        default=0,
+    )
+
+    expires_in_minutes = Column(
+        Integer,
+        nullable=False,
+    )
+
+    listed_at = Column(
+        DateTime,
+        nullable=True,
+    )
+
+    expires_at = Column(
+        DateTime,
+        nullable=True,
+    )
+
+    created_at = Column(
+        DateTime,
+        default=datetime.utcnow,
+    )
+
+    restaurant = relationship(
+        "Restaurant",
+        back_populates="surplus_items",
+    )
+
+    order_items = relationship(
+        "OrderItem",
+        back_populates="surplus",
+    )
 
 
+# =========================================================
+# ORDER
+# =========================================================
 
+class Order(Base):
+    __tablename__ = "orders"
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True,
+    )
+
+    customer_id = Column(
+        Integer,
+        ForeignKey("customers.id"),
+        nullable=False,
+    )
+
+    restaurant_id = Column(
+        Integer,
+        ForeignKey("restaurants.id"),
+        nullable=False,
+    )
+
+    # -----------------------------------------------------
+    # FINANCIAL SNAPSHOT
+    # -----------------------------------------------------
+
+    subtotal = Column(
+        Float,
+        nullable=False,
+    )
+
+    tax = Column(
+        Float,
+        nullable=False,
+        default=0,
+    )
+
+    delivery_fee = Column(
+        Float,
+        nullable=False,
+        default=0,
+    )
+
+    night_fee = Column(
+        Float,
+        nullable=False,
+        default=0,
+    )
+
+    total_price = Column(
+        Float,
+        nullable=False,
+    )
+
+    # -----------------------------------------------------
+    # ORDER STATUS
+    # -----------------------------------------------------
+
+    status = Column(
+        String,
+        default="PLACED",
+        nullable=False,
+    )
+
+    payment_method = Column(
+        String,
+        nullable=False,
+        default="COD",
+    )
+
+    razorpay_order_id = Column(
+        String,
+        nullable=True,
+    )
+
+    razorpay_payment_id = Column(
+        String,
+        nullable=True,
+    )
+
+    created_at = Column(
+        DateTime,
+        default=datetime.utcnow,
+    )
+
+    # -----------------------------------------------------
+    # RELATIONSHIPS
+    # -----------------------------------------------------
+
+    customer = relationship(
+        "Customer",
+        back_populates="orders",
+    )
+
+    restaurant = relationship(
+        "Restaurant",
+        back_populates="orders",
+    )
+
+    items = relationship(
+        "OrderItem",
+        back_populates="order",
+        cascade="all, delete-orphan",
+    )
+
+
+# =========================================================
+# ORDER ITEM
+# =========================================================
+
+class OrderItem(Base):
+    __tablename__ = "order_items"
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True,
+    )
+
+    order_id = Column(
+        Integer,
+        ForeignKey("orders.id"),
+        nullable=False,
+    )
+
+    surplus_id = Column(
+        Integer,
+        ForeignKey("surplus_items.id"),
+        nullable=False,
+    )
+
+    restaurant_id = Column(
+        Integer,
+        ForeignKey("restaurants.id"),
+        nullable=False,
+    )
+
+    quantity = Column(
+        Integer,
+        nullable=False,
+    )
+
+    unit_price = Column(
+        Float,
+        nullable=False,
+    )
+
+    subtotal = Column(
+        Float,
+        nullable=False,
+    )
+
+    # -----------------------------------------------------
+    # RELATIONSHIPS
+    # -----------------------------------------------------
+
+    order = relationship(
+        "Order",
+        back_populates="items",
+    )
+
+    surplus = relationship(
+        "Surplus",
+        back_populates="order_items",
+    )
+
+    restaurant = relationship(
+        "Restaurant",
+    )
+
+
+# =========================================================
+# PROMOTION
+# =========================================================
 
 class Promotion(Base):
     __tablename__ = "promotions"
 
-    id = Column(Integer, primary_key=True, index=True)
-    code = Column(String, unique=True, index=True)
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True,
+    )
 
-    discount_percent = Column(Integer)
-    max_discount = Column(Float)
+    code = Column(
+        String,
+        unique=True,
+        nullable=False,
+    )
 
-    first_order_only = Column(Boolean, default=False)
+    discount_percent = Column(
+        Float,
+        nullable=False,
+    )
 
-    valid_from = Column(DateTime)
-    valid_to = Column(DateTime)
-class Order(Base):
-    __tablename__ = "orders"
+    max_discount = Column(
+        Float,
+        nullable=True,
+    )
 
-    id = Column(Integer, primary_key=True, index=True)
+    first_order_only = Column(
+        Integer,
+        default=0,
+        nullable=False,
+    )
 
-    customer_id = Column(Integer, ForeignKey("customers.id"))
-    restaurant_id = Column(Integer, ForeignKey("restaurants.id"))
-    surplus_id = Column(Integer, ForeignKey("surplus_items.id"))
+    valid_from = Column(
+        DateTime,
+        nullable=True,
+    )
 
-    quantity = Column(Integer, default=1)
-    total_price = Column(Float)
-
-    status = Column(String, default="PLACED")
-    # PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED → CANCELLED
-
-    created_at = Column(DateTime, default=datetime.utcnow)
-
-from sqlalchemy import Float, ForeignKey
-from sqlalchemy.orm import relationship
-
-
+    valid_to = Column(
+        DateTime,
+        nullable=True,
+    )

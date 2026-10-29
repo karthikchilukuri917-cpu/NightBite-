@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 export default function RestaurantRegister() {
@@ -8,177 +8,348 @@ export default function RestaurantRegister() {
     owner_name: "",
     restaurant_name: "",
     place: "",
+    city: "",
     email: "",
     password: "",
     fssai_number: "",
   });
 
+  const [loading, setLoading] = useState(false);
+
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    setForm({
+      ...form,
+      [e.target.name]: e.target.value,
+    });
   };
 
-  const handleRegister = async (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
-    const res = await fetch("http://127.0.0.1:8000/auth/register", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
+    setLoading(true);
 
-    if (res.ok) {
-      alert("Registration successful");
-      navigate("/restaurant/login");
-    } else {
-      alert("Registration failed");
+    try {
+      const res = await fetch(
+        `${import.meta.env.VITE_API_URL}/auth/register`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(form),
+        }
+      );
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        alert(data.detail || "Registration failed.");
+        return;
+      }
+
+      /*
+       * Registration succeeded.
+       *
+       * Backend automatically created a JWT for the new
+       * restaurant, so save it exactly like a normal login.
+       */
+      localStorage.setItem("token", data.access_token);
+
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          role: "restaurant",
+          email: data.email,
+          restaurant_name: data.restaurant_name,
+        })
+      );
+
+      localStorage.setItem(
+        "restaurant_name",
+        data.restaurant_name
+      );
+
+      // Directly enter the restaurant dashboard
+      navigate("/restaurant/dashboard", {
+        replace: true,
+      });
+
+    } catch (error) {
+      console.error("Registration error:", error);
+      alert("Unable to connect to the server.");
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div style={page}>
-      <div style={glassCard}>
-        <h2 style={title}>Restaurant Registration 🍽️</h2>
+    <div style={styles.page}>
+      <div style={styles.card}>
+        <div style={styles.logo}>NIGHTBITE</div>
 
-        <form onSubmit={handleRegister} style={formStyle}>
-          <input
-            style={input}
-            placeholder="Owner Name"
-            name="owner_name"
-            onChange={handleChange}
-            required
-          />
+        <h1 style={styles.title}>
+          Restaurant Registration
+        </h1>
 
-          <input
-            style={input}
-            placeholder="Restaurant Name"
-            name="restaurant_name"
-            onChange={handleChange}
-            required
-          />
+        <p style={styles.subtitle}>
+          Join NightBite and start managing your restaurant.
+        </p>
 
-          <input
-            style={input}
-            placeholder="Place / Location"
-            name="place"
-            onChange={handleChange}
-            required
-          />
+        <form
+          onSubmit={handleSubmit}
+          style={styles.form}
+        >
+          <div style={styles.field}>
+            <label style={styles.label}>
+              Owner Name
+            </label>
 
-          <input
-            style={input}
-            placeholder="Email Address"
-            name="email"
-            type="email"
-            onChange={handleChange}
-            required
-          />
+            <input
+              type="text"
+              name="owner_name"
+              value={form.owner_name}
+              onChange={handleChange}
+              placeholder="Enter owner name"
+              required
+              style={styles.input}
+            />
+          </div>
 
-          <input
-            style={input}
-            placeholder="Password"
-            name="password"
-            type="password"
-            onChange={handleChange}
-            required
-          />
+          <div style={styles.field}>
+            <label style={styles.label}>
+              Restaurant Name
+            </label>
 
-          <input
-            style={input}
-            placeholder="FSSAI Number"
-            name="fssai_number"
-            onChange={handleChange}
-          />
+            <input
+              type="text"
+              name="restaurant_name"
+              value={form.restaurant_name}
+              onChange={handleChange}
+              placeholder="Enter restaurant name"
+              required
+              style={styles.input}
+            />
+          </div>
 
-          <button style={button}>Register</button>
+          <div style={styles.field}>
+            <label style={styles.label}>
+              Place
+            </label>
+
+            <input
+              type="text"
+              name="place"
+              value={form.place}
+              onChange={handleChange}
+              placeholder="Enter area / locality"
+              required
+              style={styles.input}
+            />
+          </div>
+
+          <div style={styles.field}>
+            <label style={styles.label}>
+              City
+            </label>
+
+            <input
+              type="text"
+              name="city"
+              value={form.city}
+              onChange={handleChange}
+              placeholder="Enter city"
+              required
+              style={styles.input}
+            />
+          </div>
+
+          <div style={styles.field}>
+            <label style={styles.label}>
+              Email
+            </label>
+
+            <input
+              type="email"
+              name="email"
+              value={form.email}
+              onChange={handleChange}
+              placeholder="Enter email address"
+              required
+              style={styles.input}
+            />
+          </div>
+
+          <div style={styles.field}>
+            <label style={styles.label}>
+              Password
+            </label>
+
+            <input
+              type="password"
+              name="password"
+              value={form.password}
+              onChange={handleChange}
+              placeholder="Create a password"
+              required
+              style={styles.input}
+            />
+          </div>
+
+          <div style={styles.field}>
+            <label style={styles.label}>
+              FSSAI Number
+            </label>
+
+            <input
+              type="text"
+              name="fssai_number"
+              value={form.fssai_number}
+              onChange={handleChange}
+              placeholder="Enter FSSAI number"
+              required
+              style={styles.input}
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            style={{
+              ...styles.button,
+              opacity: loading ? 0.6 : 1,
+            }}
+          >
+            {loading
+              ? "Creating Account..."
+              : "Create Restaurant Account"}
+          </button>
         </form>
 
-        <div style={links}>
-          <span>Already have an account?</span>
-
-          <span
-            style={link}
-            onClick={() => navigate("/restaurant/login")}
-          >
-            Login
-          </span>
+        <div style={styles.loginText}>
+          Already have a restaurant account?
         </div>
+
+        <button
+          type="button"
+          onClick={() =>
+            navigate("/restaurant/login")
+          }
+          style={styles.loginButton}
+        >
+          Sign In
+        </button>
       </div>
     </div>
   );
 }
 
-/* =========================
-   SAME STYLES AS LOGIN
-========================= */
 
-const page = {
-  minHeight: "100vh",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  backgroundImage:
-    "url('https://images.unsplash.com/photo-1555396273-367ea4eb4db5?q=80&w=1600')",
-  backgroundSize: "cover",
-  backgroundPosition: "center",
-  paddingTop: 130,
-};
+const styles = {
+  page: {
+    minHeight: "100vh",
+    background: "#080808",
+    color: "#F2F2F2",
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: "40px 20px",
+    boxSizing: "border-box",
+  },
 
-const glassCard = {
-  width: 460,
-  padding: 40,
-  borderRadius: 20,
-  background: "rgba(255,255,255,0.25)",
-  backdropFilter: "blur(14px)",
-  WebkitBackdropFilter: "blur(14px)",
-  boxShadow: "0 8px 40px rgba(0,0,0,0.25)",
-  border: "1px solid rgba(255,255,255,0.3)",
-};
+  card: {
+    width: "100%",
+    maxWidth: "520px",
+    background: "#111111",
+    border: "1px solid #2a2a2a",
+    borderRadius: "18px",
+    padding: "40px",
+    boxSizing: "border-box",
+    boxShadow: "0 20px 60px rgba(0, 0, 0, 0.45)",
+  },
 
-const title = {
-  textAlign: "center",
-  fontSize: 28,
-  marginBottom: 25,
-  color: "#111",
-  fontWeight: "700",
-};
+  logo: {
+    textAlign: "center",
+    color: "#C9A96E",
+    fontSize: "14px",
+    fontWeight: "700",
+    letterSpacing: "4px",
+    marginBottom: "22px",
+  },
 
-const formStyle = {
-  display: "flex",
-  flexDirection: "column",
-  gap: 14,
-};
+  title: {
+    margin: 0,
+    textAlign: "center",
+    fontSize: "30px",
+    fontWeight: "600",
+    color: "#F2F2F2",
+  },
 
-const input = {
-  padding: "14px",
-  borderRadius: 8,
-  border: "1px solid #ccc",
-  fontSize: 16,
-};
+  subtitle: {
+    textAlign: "center",
+    color: "#8E8E8E",
+    fontSize: "14px",
+    marginTop: "10px",
+    marginBottom: "30px",
+  },
 
-const button = {
-  marginTop: 12,
-  padding: "14px",
-  borderRadius: 8,
-  border: "none",
-  background: "linear-gradient(135deg,#1f7a4c,#2ecc71)",
-  color: "white",
-  fontSize: 18,
-  fontWeight: "bold",
-  cursor: "pointer",
-  boxShadow: "0 6px 16px rgba(0,0,0,0.25)",
-};
+  form: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "18px",
+  },
 
-const links = {
-  display: "flex",
-  justifyContent: "center",
-  marginTop: 18,
-  fontSize: 14,
-  color: "#333",
-  gap: 8,
-};
+  field: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+  },
 
-const link = {
-  cursor: "pointer",
-  textDecoration: "underline",
-  fontWeight: "bold",
+  label: {
+    fontSize: "13px",
+    fontWeight: "500",
+    color: "#C8C8C8",
+  },
+
+  input: {
+    width: "100%",
+    boxSizing: "border-box",
+    background: "#080808",
+    color: "#F2F2F2",
+    border: "1px solid #333333",
+    borderRadius: "10px",
+    padding: "13px 14px",
+    fontSize: "14px",
+    outline: "none",
+  },
+
+  button: {
+    marginTop: "8px",
+    width: "100%",
+    border: "none",
+    borderRadius: "10px",
+    padding: "14px",
+    background: "#C9A96E",
+    color: "#080808",
+    fontSize: "14px",
+    fontWeight: "700",
+    cursor: "pointer",
+  },
+
+  loginText: {
+    textAlign: "center",
+    marginTop: "25px",
+    color: "#8E8E8E",
+    fontSize: "13px",
+  },
+
+  loginButton: {
+    display: "block",
+    margin: "10px auto 0",
+    background: "transparent",
+    border: "none",
+    color: "#C9A96E",
+    fontSize: "14px",
+    fontWeight: "600",
+    cursor: "pointer",
+  },
 };

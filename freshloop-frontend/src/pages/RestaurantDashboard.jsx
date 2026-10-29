@@ -1,124 +1,2118 @@
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+
+const API_URL =
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 export default function RestaurantDashboard() {
   const navigate = useNavigate();
-  const user = JSON.parse(localStorage.getItem("user"));
 
+  const [user, setUser] = useState(() =>
+    JSON.parse(localStorage.getItem("user") || "null")
+  );
+
+  const [dashboard, setDashboard] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const [showCreateDeal, setShowCreateDeal] = useState(false);
+  const [creatingDeal, setCreatingDeal] = useState(false);
+  const [dealError, setDealError] = useState("");
+  const [dealSuccess, setDealSuccess] = useState("");
+
+  const [dealForm, setDealForm] = useState({
+    item: "",
+    original_price: "",
+    quantity_available: "1",
+    expires_in_minutes: "",
+  });
+
+  const token = localStorage.getItem("token");
+
+  const restaurantName =
+    user?.restaurant_name ||
+    localStorage.getItem("restaurant_name") ||
+    dashboard?.restaurant?.name ||
+    "Your Restaurant";
+
+  /* -------------------------------------------------------
+     AUTHENTICATION
+  ------------------------------------------------------- */
+
+  useEffect(() => {
+    if (!token) {
+      navigate("/restaurant/login", { replace: true });
+    }
+  }, [token, navigate]);
+
+  /* -------------------------------------------------------
+     LOAD DASHBOARD
+  ------------------------------------------------------- */
+
+  const loadDashboard = async () => {
+    if (!token) return;
+
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/restaurant/dashboard`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (response.status === 401) {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+        localStorage.removeItem("restaurant_name");
+
+        navigate("/restaurant/login", {
+          replace: true,
+        });
+
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          "Unable to load restaurant dashboard."
+        );
+      }
+
+      const data = await response.json();
+
+      setDashboard(data);
+
+      if (data.restaurant?.name) {
+        const updatedUser = {
+          ...(user || {}),
+          restaurant_name: data.restaurant.name,
+        };
+
+        setUser(updatedUser);
+        localStorage.setItem(
+          "user",
+          JSON.stringify(updatedUser)
+        );
+        localStorage.setItem(
+          "restaurant_name",
+          data.restaurant.name
+        );
+      }
+    } catch (err) {
+      console.error("Dashboard error:", err);
+      setError(
+        err.message ||
+          "Something went wrong while loading the dashboard."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadDashboard();
+  }, []);
+
+  /* -------------------------------------------------------
+     LOGOUT
+  ------------------------------------------------------- */
+
+  const handleLogout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    localStorage.removeItem("restaurant_name");
+
+    navigate("/restaurant/login", {
+      replace: true,
+    });
+  };
+
+  /* -------------------------------------------------------
+     CREATE DEAL FORM
+  ------------------------------------------------------- */
+
+  const handleDealChange = (event) => {
+    const { name, value } = event.target;
+
+    setDealForm((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+
+    setDealError("");
+    setDealSuccess("");
+  };
+
+  const openCreateDeal = () => {
+    setDealError("");
+    setDealSuccess("");
+
+    setDealForm({
+      item: "",
+      original_price: "",
+      quantity_available: "1",
+      expires_in_minutes: "",
+    });
+
+    setShowCreateDeal(true);
+  };
+
+  const closeCreateDeal = () => {
+    if (creatingDeal) return;
+
+    setShowCreateDeal(false);
+    setDealError("");
+    setDealSuccess("");
+  };
+
+  const handleCreateDeal = async (event) => {
+    event.preventDefault();
+
+    setDealError("");
+    setDealSuccess("");
+
+    const item = dealForm.item.trim();
+    const originalPrice = Number(
+      dealForm.original_price
+    );
+    const quantityAvailable = Number(
+      dealForm.quantity_available
+    );
+    const expiresInMinutes = Number(
+      dealForm.expires_in_minutes
+    );
+
+    /* Frontend validation */
+
+    if (!item) {
+      setDealError("Please enter the food item name.");
+      return;
+    }
+
+    if (
+      !Number.isFinite(originalPrice) ||
+      originalPrice <= 0
+    ) {
+      setDealError(
+        "Original price must be greater than ₹0."
+      );
+      return;
+    }
+
+    if (
+      !Number.isInteger(quantityAvailable) ||
+      quantityAvailable < 1
+    ) {
+      setDealError(
+        "Quantity must be at least 1."
+      );
+      return;
+    }
+
+    if (
+      !Number.isInteger(expiresInMinutes) ||
+      expiresInMinutes <= 0
+    ) {
+      setDealError(
+        "Expiry time must be greater than 0 minutes."
+      );
+      return;
+    }
+
+    if (!token) {
+      setDealError(
+        "Your restaurant session has expired. Please sign in again."
+      );
+      return;
+    }
+
+    setCreatingDeal(true);
+
+    try {
+      const response = await fetch(
+        `${API_URL}/surplus`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            item,
+            original_price: originalPrice,
+            quantity_available: quantityAvailable,
+            expires_in_minutes: expiresInMinutes,
+          }),
+        }
+      );
+
+      if (response.status === 401) {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+        localStorage.removeItem("restaurant_name");
+
+        navigate("/restaurant/login", {
+          replace: true,
+        });
+
+        return;
+      }
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        let message =
+          "Unable to create the surplus deal.";
+
+        if (data?.detail) {
+          if (Array.isArray(data.detail)) {
+            message = data.detail
+              .map((item) =>
+                typeof item === "string"
+                  ? item
+                  : item?.msg || "Invalid value."
+              )
+              .join(", ");
+          } else if (typeof data.detail === "string") {
+            message = data.detail;
+          }
+        }
+
+        throw new Error(message);
+      }
+
+      setDealSuccess(
+        data?.message ||
+          "Surplus deal created successfully."
+      );
+
+      setDealForm({
+        item: "",
+        original_price: "",
+        quantity_available: "1",
+        expires_in_minutes: "",
+      });
+
+      /*
+        Give the restaurant owner a moment to see
+        the success message before closing the form.
+      */
+
+      setTimeout(async () => {
+        setShowCreateDeal(false);
+        setDealSuccess("");
+        await loadDashboard();
+      }, 700);
+    } catch (err) {
+      console.error("Create surplus deal error:", err);
+
+      setDealError(
+        err.message ||
+          "Something went wrong while creating the deal."
+      );
+    } finally {
+      setCreatingDeal(false);
+    }
+  };
+
+  /* -------------------------------------------------------
+     DATA
+  ------------------------------------------------------- */
+
+  const stats = dashboard?.stats || {};
+
+  const orders = dashboard?.orders || [];
+  const deals = dashboard?.deals || [];
+
+  const activeDeals =
+    stats.active_deals ?? deals.length ?? 0;
+
+  const todayOrders =
+    stats.today_orders ?? orders.length ?? 0;
+
+  const pendingOrders =
+    stats.pending_orders ?? 0;
+
+  const todayEarnings =
+    Number(stats.today_earnings || 0);
+
+  const mealsRescued =
+    stats.meals_rescued ?? 0;
+
+  /* -------------------------------------------------------
+     FORMATTERS
+  ------------------------------------------------------- */
+
+  const formatCurrency = (value) => {
+    const number = Number(value || 0);
+
+    return `₹${number.toLocaleString("en-IN", {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    })}`;
+  };
+
+  const formatOrderStatus = (status) => {
+    if (!status) return "PLACED";
+
+    return String(status)
+      .replaceAll("_", " ")
+      .toUpperCase();
+  };
+
+  /* -------------------------------------------------------
+     RENDER
+  ------------------------------------------------------- */
 
   return (
-    <div style={page}>
-      <div style={container}>
-        <h1 style={title}>Restaurant Owner Dashboard</h1>
+    <div
+      style={styles.page}
+      className="nightbite-dashboard-page"
+    >
+      {/* ===================================================
+          SIDEBAR
+      =================================================== */}
 
-        {/* Top Actions */}
-        <div style={topRow}>
-          <button
-            style={addButton}
-            onClick={() => navigate("/restaurant/add-surplus")}
-          >
-            ➕ Add New Deal
-          </button>
+      <aside
+        style={styles.sidebar}
+        className="nightbite-dashboard-sidebar"
+      >
+        <div style={styles.brand}>
+          <div style={styles.brandName}>
+            NIGHTBITE
+          </div>
 
-          <span style={tutorial}>
-            ⓘ Tutorial: Create Deals
-          </span>
-        </div>
-
-        {/* Main Glass Panel */}
-        <div style={panel}>
-          <div style={activeCard}>
-            <h3 style={cardTitle}>Active Deals</h3>
-
-            <p style={emptyText}>
-              No active surplus deals yet
-            </p>
-
-            <div style={icon}>🍽️</div>
+          <div style={styles.brandSub}>
+            RESTAURANT PORTAL
           </div>
         </div>
+
+        <nav
+          style={styles.nav}
+          className="nightbite-dashboard-nav"
+        >
+          <button
+            type="button"
+            style={{
+              ...styles.navItem,
+              ...styles.activeNavItem,
+            }}
+          >
+            <span style={styles.navIcon}>
+              ⌂
+            </span>
+
+            Dashboard
+          </button>
+
+          <button
+            type="button"
+            style={styles.navItem}
+            onClick={openCreateDeal}
+          >
+            <span style={styles.navIcon}>
+              ◈
+            </span>
+
+            Surplus Deals
+          </button>
+
+          <button
+            type="button"
+            style={styles.navItem}
+            onClick={() => {
+              alert(
+                "Orders will be connected in the next phase."
+              );
+            }}
+          >
+            <span style={styles.navIcon}>
+              ▣
+            </span>
+
+            Orders
+          </button>
+
+          <button
+            type="button"
+            style={styles.navItem}
+            onClick={() => {
+              alert(
+                "Restaurant profile will be connected in the next phase."
+              );
+            }}
+          >
+            <span style={styles.navIcon}>
+              ◎
+            </span>
+
+            Restaurant Profile
+          </button>
+        </nav>
+
+        <div
+          style={styles.sidebarBottom}
+          className="nightbite-dashboard-sidebar-bottom"
+        >
+          <button
+            type="button"
+            style={styles.navItem}
+            onClick={() => {
+              alert(
+                "Settings will be connected later."
+              );
+            }}
+          >
+            <span style={styles.navIcon}>
+              ⚙
+            </span>
+
+            Settings
+          </button>
+
+          <button
+            type="button"
+            style={styles.logoutButton}
+            onClick={handleLogout}
+          >
+            <span style={styles.navIcon}>
+              ↪
+            </span>
+
+            Logout
+          </button>
+        </div>
+      </aside>
+
+      {/* ===================================================
+          MAIN CONTENT
+      =================================================== */}
+
+      <main
+        style={styles.main}
+        className="nightbite-dashboard-main"
+      >
+        {/* TOP BAR */}
+
+        <header
+          style={styles.topbar}
+          className="nightbite-dashboard-topbar"
+        >
+          <div>
+            <div style={styles.portalLabel}>
+              RESTAURANT PORTAL
+            </div>
+
+            <h1 style={styles.restaurantTitle}>
+              {restaurantName}
+            </h1>
+          </div>
+
+          <div style={styles.topbarRight}>
+            <button
+              type="button"
+              style={styles.notificationButton}
+              onClick={() =>
+                alert("No new notifications.")
+              }
+              aria-label="Notifications"
+            >
+              ◌
+            </button>
+
+            <div style={styles.profile}>
+              <div style={styles.profileAvatar}>
+                {restaurantName
+                  .charAt(0)
+                  .toUpperCase()}
+              </div>
+
+              <div
+                style={styles.profileInfo}
+                className="nightbite-profile-info"
+              >
+                <span style={styles.profileName}>
+                  {restaurantName}
+                </span>
+
+                <span style={styles.profileRole}>
+                  Restaurant
+                </span>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* ERROR */}
+
+        {error && (
+          <div style={styles.errorBanner}>
+            <span>{error}</span>
+
+            <button
+              type="button"
+              style={styles.retryButton}
+              onClick={loadDashboard}
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        {/* WELCOME */}
+
+        <section
+          style={styles.welcomeSection}
+          className="nightbite-welcome"
+        >
+          <div>
+            <h2 style={styles.welcomeTitle}>
+              Good evening, {restaurantName}
+            </h2>
+
+            <p style={styles.welcomeText}>
+              Here's what's happening with your
+              restaurant today.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            style={styles.primaryButton}
+            className="nightbite-primary-button"
+            onClick={openCreateDeal}
+          >
+            <span style={styles.plus}>
+              +
+            </span>
+
+            Create Surplus Deal
+          </button>
+        </section>
+
+        {/* =================================================
+            STAT CARDS
+        ================================================= */}
+
+        <section
+          style={styles.statsGrid}
+          className="nightbite-stats-grid"
+        >
+          <StatCard
+            label="Active Deals"
+            value={
+              loading ? "—" : activeDeals
+            }
+            icon="◈"
+            description="Currently available"
+          />
+
+          <StatCard
+            label="Today's Orders"
+            value={
+              loading ? "—" : todayOrders
+            }
+            icon="▣"
+            description="Orders received today"
+          />
+
+          <StatCard
+            label="Pending Orders"
+            value={
+              loading ? "—" : pendingOrders
+            }
+            icon="◷"
+            description="Need your attention"
+          />
+
+          <StatCard
+            label="Today's Earnings"
+            value={
+              loading
+                ? "—"
+                : formatCurrency(todayEarnings)
+            }
+            icon="₹"
+            description="Today's revenue"
+          />
+        </section>
+
+        {/* =================================================
+            MAIN GRID
+        ================================================= */}
+
+        <section
+          style={styles.contentGrid}
+          className="nightbite-content-grid"
+        >
+          {/* ORDERS */}
+
+          <div style={styles.panel}>
+            <div style={styles.panelHeader}>
+              <div>
+                <h3 style={styles.panelTitle}>
+                  Today's Orders
+                </h3>
+
+                <p style={styles.panelSubtitle}>
+                  Recent activity from your
+                  customers
+                </p>
+              </div>
+
+              <button
+                type="button"
+                style={styles.textButton}
+                onClick={() =>
+                  alert(
+                    "Orders will be connected in the next phase."
+                  )
+                }
+              >
+                View All
+              </button>
+            </div>
+
+            {loading ? (
+              <div style={styles.loadingState}>
+                Loading orders...
+              </div>
+            ) : orders.length === 0 ? (
+              <div style={styles.emptyState}>
+                <div style={styles.emptyIcon}>
+                  ▣
+                </div>
+
+                <h4 style={styles.emptyTitle}>
+                  No orders yet
+                </h4>
+
+                <p style={styles.emptyText}>
+                  Orders placed by customers
+                  will appear here.
+                </p>
+              </div>
+            ) : (
+              <div style={styles.orderList}>
+                {orders
+                  .slice(0, 5)
+                  .map((order) => (
+                    <div
+                      key={order.id}
+                      style={styles.orderRow}
+                    >
+                      <div>
+                        <div
+                          style={styles.orderId}
+                        >
+                          Order #
+                          {order.id}
+                        </div>
+
+                        <div
+                          style={
+                            styles.orderStatus
+                          }
+                        >
+                          {formatOrderStatus(
+                            order.status
+                          )}
+                        </div>
+                      </div>
+
+                      <div
+                        style={
+                          styles.orderAmount
+                        }
+                      >
+                        {formatCurrency(
+                          order.total_price
+                        )}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </div>
+
+          {/* SURPLUS DEALS */}
+
+          <div style={styles.panel}>
+            <div style={styles.panelHeader}>
+              <div>
+                <h3 style={styles.panelTitle}>
+                  Active Surplus Deals
+                </h3>
+
+                <p style={styles.panelSubtitle}>
+                  Food currently available
+                  on NightBite
+                </p>
+              </div>
+
+              <button
+                type="button"
+                style={styles.textButton}
+                onClick={openCreateDeal}
+              >
+                Add Deal
+              </button>
+            </div>
+
+            {loading ? (
+              <div style={styles.loadingState}>
+                Loading deals...
+              </div>
+            ) : deals.length === 0 ? (
+              <div style={styles.emptyState}>
+                <div style={styles.emptyIcon}>
+                  ◈
+                </div>
+
+                <h4 style={styles.emptyTitle}>
+                  No active deals
+                </h4>
+
+                <p style={styles.emptyText}>
+                  Create your first surplus
+                  deal to make food available
+                  to nearby customers.
+                </p>
+
+                <button
+                  type="button"
+                  style={
+                    styles.secondaryButton
+                  }
+                  onClick={openCreateDeal}
+                >
+                  + Create Deal
+                </button>
+              </div>
+            ) : (
+              <div style={styles.dealList}>
+                {deals
+                  .slice(0, 5)
+                  .map((deal) => (
+                    <div
+                      key={deal.id}
+                      style={styles.dealRow}
+                    >
+                      <div>
+                        <div
+                          style={styles.dealName}
+                        >
+                          {deal.item}
+                        </div>
+
+                        <div
+                          style={
+                            styles.dealMeta
+                          }
+                        >
+                          Qty:{" "}
+                          {deal.quantity_available ??
+                            0}
+                        </div>
+                      </div>
+
+                      <div
+                        style={
+                          styles.dealPrice
+                        }
+                      >
+                        {formatCurrency(
+                          deal.discount_price ??
+                            deal.original_price
+                        )}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* =================================================
+            NIGHTBITE IMPACT
+        ================================================= */}
+
+        <section
+          style={styles.impactPanel}
+          className="nightbite-impact-panel"
+        >
+          <div style={styles.impactContent}>
+            <div style={styles.impactIcon}>
+              ✦
+            </div>
+
+            <div>
+              <div style={styles.impactLabel}>
+                NIGHTBITE IMPACT
+              </div>
+
+              <h3 style={styles.impactTitle}>
+                Turn surplus into something
+                valuable.
+              </h3>
+
+              <p style={styles.impactText}>
+                Your surplus food helps reduce
+                waste while giving nearby
+                customers access to affordable
+                meals.
+              </p>
+            </div>
+          </div>
+
+          <div
+            style={styles.impactMetric}
+            className="nightbite-impact-metric"
+          >
+            <span style={styles.impactNumber}>
+              {loading ? "—" : mealsRescued}
+            </span>
+
+            <span
+              style={styles.impactMetricLabel}
+            >
+              Meals rescued
+            </span>
+          </div>
+        </section>
+      </main>
+
+      {/* ===================================================
+          CREATE SURPLUS DEAL MODAL
+      =================================================== */}
+
+      {showCreateDeal && (
+        <div
+          style={styles.modalOverlay}
+          onMouseDown={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              !creatingDeal
+            ) {
+              closeCreateDeal();
+            }
+          }}
+        >
+          <div style={styles.modal}>
+            <div style={styles.modalHeader}>
+              <div>
+                <div style={styles.modalEyebrow}>
+                  SURPLUS MANAGEMENT
+                </div>
+
+                <h2 style={styles.modalTitle}>
+                  Create Surplus Deal
+                </h2>
+
+                <p style={styles.modalSubtitle}>
+                  Make your excess food available
+                  to nearby NightBite customers.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                style={styles.closeButton}
+                onClick={closeCreateDeal}
+                disabled={creatingDeal}
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleCreateDeal}
+              style={styles.form}
+            >
+              {/* ITEM */}
+
+              <div style={styles.field}>
+                <label style={styles.label}>
+                  Food Item
+                </label>
+
+                <input
+                  type="text"
+                  name="item"
+                  value={dealForm.item}
+                  onChange={handleDealChange}
+                  placeholder="e.g. Paneer Biryani"
+                  style={styles.input}
+                  disabled={creatingDeal}
+                  autoFocus
+                />
+              </div>
+
+              {/* PRICE */}
+
+<div style={styles.formGrid}>
+  <div style={styles.field}>
+    <label style={styles.label}>
+      Original Price
+    </label>
+
+    <div style={styles.inputWithPrefix}>
+      <span style={styles.inputPrefix}>
+        ₹
+      </span>
+
+      <input
+        type="number"
+        name="original_price"
+        value={dealForm.original_price}
+        onChange={handleDealChange}
+        placeholder="299"
+        min="0.01"
+        step="0.01"
+        style={styles.prefixInput}
+        disabled={creatingDeal}
+      />
+    </div>
+  </div>
+</div>
+
+
+
+              {/* QUANTITY + EXPIRY */}
+
+              <div style={styles.formGrid}>
+                <div style={styles.field}>
+                  <label style={styles.label}>
+                    Quantity Available
+                  </label>
+
+                  <input
+                    type="number"
+                    name="quantity_available"
+                    value={
+                      dealForm.quantity_available
+                    }
+                    onChange={handleDealChange}
+                    min="1"
+                    step="1"
+                    style={styles.input}
+                    disabled={creatingDeal}
+                  />
+                </div>
+
+                <div style={styles.field}>
+                  <label style={styles.label}>
+                    Expires In
+                  </label>
+
+                  <div
+                    style={
+                      styles.inputWithSuffix
+                    }
+                  >
+                    <input
+                      type="number"
+                      name="expires_in_minutes"
+                      value={
+                        dealForm.expires_in_minutes
+                      }
+                      onChange={handleDealChange}
+                      placeholder="60"
+                      min="1"
+                      step="1"
+                      style={
+                        styles.suffixInput
+                      }
+                      disabled={creatingDeal}
+                    />
+
+                    <span
+                      style={
+                        styles.inputSuffixText
+                      }
+                    >
+                      min
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* NIGHTBITE PRICING */}
+
+              <div style={styles.preview}>
+                <div style={styles.previewLabel}>
+                  NIGHTBITE PRICING
+                </div>
+
+                <div style={styles.previewContent}>
+                  <div>
+                    <div style={styles.previewItem}>
+                      {dealForm.item.trim() ||
+                        "Your food item"}
+                    </div>
+
+                    <div style={styles.previewMeta}>
+                      {dealForm.quantity_available || 0}{" "}
+                      available · expires in{" "}
+                      {dealForm.expires_in_minutes || "—"}{" "}
+                      min
+                    </div>
+                  </div>
+
+                  <div style={styles.previewPrice}>
+                    Dynamic
+                  </div>
+                </div>
+
+                <div style={styles.pricingExplanation}>
+                  NightBite automatically increases the discount
+                  as the item gets closer to expiry.
+                </div>
+              </div>
+
+              {/* ERROR */}
+
+              {dealError && (
+                <div style={styles.formError}>
+                  {dealError}
+                </div>
+              )}
+
+              {/* SUCCESS */}
+
+              {dealSuccess && (
+                <div
+                  style={styles.formSuccess}
+                >
+                  {dealSuccess}
+                </div>
+              )}
+
+              {/* ACTIONS */}
+
+              <div style={styles.formActions}>
+                <button
+                  type="button"
+                  style={styles.cancelButton}
+                  onClick={closeCreateDeal}
+                  disabled={creatingDeal}
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  style={styles.submitButton}
+                  disabled={creatingDeal}
+                >
+                  {creatingDeal
+                    ? "Creating..."
+                    : "Create Deal"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+/* =========================================================
+   STAT CARD
+========================================================= */
+
+function StatCard({
+  label,
+  value,
+  icon,
+  description,
+}) {
+  return (
+    <div style={styles.statCard}>
+      <div style={styles.statTop}>
+        <span style={styles.statLabel}>
+          {label}
+        </span>
+
+        <span style={styles.statIcon}>
+          {icon}
+        </span>
+      </div>
+
+      <div style={styles.statValue}>
+        {value}
+      </div>
+
+      <div style={styles.statDescription}>
+        {description}
       </div>
     </div>
   );
 }
 
-/* =========================
-   ELITE STYLES
-========================= */
 
-const page = {
-  minHeight: "100vh",
-  background:
-    "radial-gradient(circle at center, #0c0c0f 0%, #050308 70%)",
-  color: "white",
-  padding: "40px",
+/* =========================================================
+   STYLES
+========================================================= */
+
+const styles = {
+  page: {
+    minHeight: "100vh",
+    background: "#080808",
+    color: "#F2F2F2",
+    display: "flex",
+    fontFamily:
+      "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+  },
+
+  /* SIDEBAR */
+
+  sidebar: {
+    width: "245px",
+    minHeight: "100vh",
+    background: "#0D0D0D",
+    borderRight: "1px solid #242424",
+    display: "flex",
+    flexDirection: "column",
+    boxSizing: "border-box",
+    padding: "28px 18px",
+    flexShrink: 0,
+  },
+
+  brand: {
+    padding: "0 10px 30px",
+  },
+
+  brandName: {
+    color: "#E8E8E8",
+    fontSize: "20px",
+    fontWeight: "700",
+    letterSpacing: "3px",
+  },
+
+  brandSub: {
+    marginTop: "5px",
+    color: "#C9A96E",
+    fontSize: "8px",
+    letterSpacing: "2px",
+    fontWeight: "600",
+  },
+
+  nav: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "5px",
+  },
+
+  navItem: {
+    width: "100%",
+    border: "none",
+    borderRadius: "8px",
+    background: "transparent",
+    color: "#777777",
+    padding: "11px 12px",
+    display: "flex",
+    alignItems: "center",
+    gap: "11px",
+    fontSize: "11px",
+    textAlign: "left",
+    cursor: "pointer",
+    transition: "all 0.2s ease",
+  },
+
+  activeNavItem: {
+    background: "#171511",
+    color: "#C9A96E",
+    border: "1px solid #30291D",
+  },
+
+  navIcon: {
+    width: "18px",
+    textAlign: "center",
+    fontSize: "15px",
+  },
+
+  sidebarBottom: {
+    marginTop: "auto",
+    display: "flex",
+    flexDirection: "column",
+    gap: "5px",
+  },
+
+  logoutButton: {
+    width: "100%",
+    border: "1px solid #2A2220",
+    borderRadius: "8px",
+    background: "#110E0D",
+    color: "#8B6B61",
+    padding: "11px 12px",
+    display: "flex",
+    alignItems: "center",
+    gap: "11px",
+    fontSize: "11px",
+    textAlign: "left",
+    cursor: "pointer",
+  },
+
+  /* MAIN */
+
+  main: {
+    flex: 1,
+    minWidth: 0,
+    padding: "30px",
+    boxSizing: "border-box",
+    overflow: "hidden",
+  },
+
+  topbar: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "20px",
+    paddingBottom: "25px",
+    borderBottom: "1px solid #1D1D1D",
+  },
+
+  portalLabel: {
+    color: "#696969",
+    fontSize: "8px",
+    letterSpacing: "2px",
+    fontWeight: "700",
+  },
+
+  restaurantTitle: {
+    margin: "5px 0 0",
+    color: "#E5E5E5",
+    fontSize: "22px",
+    fontWeight: "500",
+  },
+
+  topbarRight: {
+    display: "flex",
+    alignItems: "center",
+    gap: "16px",
+  },
+
+  notificationButton: {
+    width: "34px",
+    height: "34px",
+    borderRadius: "50%",
+    border: "1px solid #292929",
+    background: "#111111",
+    color: "#9A9A9A",
+    fontSize: "18px",
+    cursor: "pointer",
+  },
+
+  profile: {
+    display: "flex",
+    alignItems: "center",
+    gap: "9px",
+  },
+
+  profileAvatar: {
+    width: "34px",
+    height: "34px",
+    borderRadius: "50%",
+    background: "#191713",
+    border: "1px solid #403523",
+    color: "#C9A96E",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: "13px",
+    fontWeight: "600",
+  },
+
+  profileInfo: {
+    display: "flex",
+    flexDirection: "column",
+  },
+
+  profileName: {
+    color: "#BDBDBD",
+    fontSize: "10px",
+    fontWeight: "500",
+  },
+
+  profileRole: {
+    marginTop: "2px",
+    color: "#5E5E5E",
+    fontSize: "8px",
+  },
+
+  /* ERROR */
+
+  errorBanner: {
+    marginTop: "15px",
+    padding: "12px 14px",
+    borderRadius: "9px",
+    border: "1px solid #402525",
+    background: "#180F0F",
+    color: "#C88989",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "15px",
+    fontSize: "11px",
+  },
+
+  retryButton: {
+    border: "1px solid #544033",
+    borderRadius: "6px",
+    background: "#1A1510",
+    color: "#C9A96E",
+    padding: "6px 10px",
+    fontSize: "10px",
+    cursor: "pointer",
+  },
+
+  /* WELCOME */
+
+  welcomeSection: {
+    padding: "30px 0 25px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "20px",
+  },
+
+  welcomeTitle: {
+    margin: 0,
+    color: "#E2E2E2",
+    fontSize: "21px",
+    fontWeight: "500",
+  },
+
+  welcomeText: {
+    margin: "7px 0 0",
+    color: "#666666",
+    fontSize: "11px",
+  },
+
+  primaryButton: {
+    border: "1px solid #B2945A",
+    borderRadius: "8px",
+    background: "#C9A96E",
+    color: "#0A0A0A",
+    padding: "11px 16px",
+    fontSize: "11px",
+    fontWeight: "700",
+    cursor: "pointer",
+    display: "flex",
+    alignItems: "center",
+    gap: "7px",
+    boxShadow:
+      "0 5px 25px rgba(201,169,110,0.12)",
+  },
+
+  plus: {
+    fontSize: "16px",
+    lineHeight: 1,
+  },
+
+  /* STATS */
+
+  statsGrid: {
+    display: "grid",
+    gridTemplateColumns:
+      "repeat(4, minmax(0, 1fr))",
+    gap: "12px",
+  },
+
+  statCard: {
+    minWidth: 0,
+    padding: "17px",
+    borderRadius: "10px",
+    background: "#101010",
+    border: "1px solid #242424",
+  },
+
+  statTop: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "10px",
+  },
+
+  statLabel: {
+    color: "#777777",
+    fontSize: "9px",
+    letterSpacing: "0.4px",
+  },
+
+  statIcon: {
+    color: "#8A8A8A",
+    fontSize: "14px",
+  },
+
+  statValue: {
+    marginTop: "13px",
+    color: "#E0E0E0",
+    fontSize: "23px",
+    fontWeight: "500",
+  },
+
+  statDescription: {
+    marginTop: "4px",
+    color: "#4F4F4F",
+    fontSize: "8px",
+  },
+
+  /* CONTENT */
+
+  contentGrid: {
+    marginTop: "15px",
+    display: "grid",
+    gridTemplateColumns:
+      "repeat(2, minmax(0, 1fr))",
+    gap: "15px",
+  },
+
+  panel: {
+    minWidth: 0,
+    minHeight: "280px",
+    padding: "20px",
+    background: "#101010",
+    border: "1px solid #242424",
+    borderRadius: "12px",
+    boxSizing: "border-box",
+  },
+
+  panelHeader: {
+    display: "flex",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: "15px",
+  },
+
+  panelTitle: {
+    margin: 0,
+    color: "#D0D0D0",
+    fontSize: "13px",
+    fontWeight: "500",
+  },
+
+  panelSubtitle: {
+    margin: "5px 0 0",
+    color: "#565656",
+    fontSize: "9px",
+  },
+
+  textButton: {
+    border: "none",
+    background: "transparent",
+    color: "#C9A96E",
+    padding: "2px",
+    fontSize: "9px",
+    cursor: "pointer",
+  },
+
+  emptyState: {
+    minHeight: "190px",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    textAlign: "center",
+  },
+
+  emptyIcon: {
+    width: "40px",
+    height: "40px",
+    borderRadius: "50%",
+    background: "#161616",
+    border: "1px solid #303030",
+    color: "#6E6E6E",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: "17px",
+    marginBottom: "14px",
+  },
+
+  emptyTitle: {
+    margin: 0,
+    color: "#BEBEBE",
+    fontSize: "13px",
+    fontWeight: "500",
+  },
+
+  emptyText: {
+    maxWidth: "280px",
+    margin: "7px 0 16px",
+    color: "#5F5F5F",
+    fontSize: "11px",
+    lineHeight: "1.6",
+  },
+
+  loadingState: {
+    minHeight: "190px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    color: "#666666",
+    fontSize: "11px",
+  },
+
+  secondaryButton: {
+    border: "1px solid #4A3D28",
+    borderRadius: "8px",
+    background: "#17130D",
+    color: "#C9A96E",
+    padding: "9px 14px",
+    fontSize: "11px",
+    fontWeight: "600",
+    cursor: "pointer",
+  },
+
+  /* ORDERS */
+
+  orderList: {
+    marginTop: "18px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+  },
+
+  orderRow: {
+    padding: "11px 12px",
+    borderRadius: "8px",
+    border: "1px solid #202020",
+    background: "#0C0C0C",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "15px",
+  },
+
+  orderId: {
+    color: "#C0C0C0",
+    fontSize: "10px",
+  },
+
+  orderStatus: {
+    marginTop: "4px",
+    color: "#777777",
+    fontSize: "8px",
+    letterSpacing: "0.5px",
+  },
+
+  orderAmount: {
+    color: "#C9A96E",
+    fontSize: "11px",
+    fontWeight: "600",
+  },
+
+  /* DEALS */
+
+  dealList: {
+    marginTop: "18px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+  },
+
+  dealRow: {
+    padding: "11px 12px",
+    borderRadius: "8px",
+    border: "1px solid #202020",
+    background: "#0C0C0C",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "15px",
+  },
+
+  dealName: {
+    color: "#C9C9C9",
+    fontSize: "10px",
+  },
+
+  dealMeta: {
+    marginTop: "4px",
+    color: "#666666",
+    fontSize: "8px",
+  },
+
+  dealPrice: {
+    color: "#C9A96E",
+    fontSize: "11px",
+    fontWeight: "600",
+  },
+
+  /* IMPACT */
+
+  impactPanel: {
+    marginTop: "15px",
+    padding: "22px",
+    background: "#10100E",
+    border: "1px solid #30291D",
+    borderRadius: "12px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "25px",
+  },
+
+  impactContent: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: "16px",
+    minWidth: 0,
+  },
+
+  impactIcon: {
+    width: "40px",
+    height: "40px",
+    flexShrink: 0,
+    borderRadius: "50%",
+    background: "#1B1812",
+    border: "1px solid #403523",
+    color: "#C9A96E",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  impactLabel: {
+    color: "#C9A96E",
+    fontSize: "9px",
+    letterSpacing: "2px",
+    fontWeight: "700",
+  },
+
+  impactTitle: {
+    margin: "6px 0 0",
+    color: "#D8D8D8",
+    fontSize: "15px",
+    fontWeight: "500",
+  },
+
+  impactText: {
+    margin: "5px 0 0",
+    maxWidth: "650px",
+    color: "#666666",
+    fontSize: "11px",
+    lineHeight: "1.6",
+  },
+
+  impactMetric: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-end",
+    flexShrink: 0,
+  },
+
+  impactNumber: {
+    color: "#C9A96E",
+    fontSize: "25px",
+    fontWeight: "500",
+  },
+
+  impactMetricLabel: {
+    marginTop: "3px",
+    color: "#666666",
+    fontSize: "9px",
+  },
+
+  /* =======================================================
+     CREATE DEAL MODAL
+  ======================================================= */
+
+  modalOverlay: {
+    position: "fixed",
+    inset: 0,
+    zIndex: 1000,
+    background:
+      "rgba(0,0,0,0.78)",
+    backdropFilter: "blur(8px)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: "20px",
+    boxSizing: "border-box",
+  },
+
+  modal: {
+    width: "100%",
+    maxWidth: "570px",
+    maxHeight: "92vh",
+    overflowY: "auto",
+    background: "#0D0D0D",
+    border: "1px solid #30291D",
+    borderRadius: "16px",
+    boxShadow:
+      "0 30px 100px rgba(0,0,0,0.8)",
+    padding: "25px",
+    boxSizing: "border-box",
+  },
+
+  modalHeader: {
+    display: "flex",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: "20px",
+    paddingBottom: "20px",
+    borderBottom: "1px solid #222222",
+  },
+
+  modalEyebrow: {
+    color: "#C9A96E",
+    fontSize: "8px",
+    letterSpacing: "2px",
+    fontWeight: "700",
+  },
+
+  modalTitle: {
+    margin: "7px 0 0",
+    color: "#E6E6E6",
+    fontSize: "22px",
+    fontWeight: "500",
+  },
+
+  modalSubtitle: {
+    margin: "7px 0 0",
+    maxWidth: "420px",
+    color: "#666666",
+    fontSize: "10px",
+    lineHeight: "1.6",
+  },
+
+  closeButton: {
+    width: "32px",
+    height: "32px",
+    flexShrink: 0,
+    borderRadius: "50%",
+    border: "1px solid #292929",
+    background: "#151515",
+    color: "#888888",
+    fontSize: "20px",
+    lineHeight: 1,
+    cursor: "pointer",
+  },
+
+  form: {
+    paddingTop: "20px",
+  },
+
+  field: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "7px",
+  },
+
+  label: {
+    color: "#9A9A9A",
+    fontSize: "9px",
+    letterSpacing: "0.5px",
+    fontWeight: "600",
+  },
+
+  input: {
+    width: "100%",
+    height: "42px",
+    boxSizing: "border-box",
+    borderRadius: "8px",
+    border: "1px solid #2A2A2A",
+    background: "#080808",
+    color: "#E5E5E5",
+    padding: "0 12px",
+    outline: "none",
+    fontSize: "11px",
+  },
+
+  formGrid: {
+    marginTop: "15px",
+    display: "grid",
+    gridTemplateColumns:
+      "repeat(2, minmax(0, 1fr))",
+    gap: "12px",
+  },
+
+  inputWithPrefix: {
+    height: "42px",
+    display: "flex",
+    alignItems: "center",
+    borderRadius: "8px",
+    border: "1px solid #2A2A2A",
+    background: "#080808",
+    overflow: "hidden",
+  },
+
+  inputPrefix: {
+    paddingLeft: "12px",
+    color: "#C9A96E",
+    fontSize: "11px",
+  },
+
+  prefixInput: {
+    width: "100%",
+    height: "100%",
+    border: "none",
+    outline: "none",
+    background: "transparent",
+    color: "#E5E5E5",
+    padding: "0 10px 0 6px",
+    fontSize: "11px",
+  },
+
+  inputWithSuffix: {
+    height: "42px",
+    display: "flex",
+    alignItems: "center",
+    borderRadius: "8px",
+    border: "1px solid #2A2A2A",
+    background: "#080808",
+    overflow: "hidden",
+  },
+
+  suffixInput: {
+    width: "100%",
+    height: "100%",
+    border: "none",
+    outline: "none",
+    background: "transparent",
+    color: "#E5E5E5",
+    padding: "0 8px 0 12px",
+    fontSize: "11px",
+  },
+
+  inputSuffix: {
+    paddingRight: "12px",
+    color: "#C9A96E",
+    fontSize: "11px",
+  },
+
+  inputSuffixText: {
+    paddingRight: "12px",
+    color: "#666666",
+    fontSize: "10px",
+  },
+
+  preview: {
+    marginTop: "20px",
+    padding: "15px",
+    borderRadius: "10px",
+    background: "#12110E",
+    border: "1px solid #30291D",
+  },
+
+  previewLabel: {
+    color: "#75613C",
+    fontSize: "8px",
+    letterSpacing: "1.5px",
+    fontWeight: "700",
+  },
+
+  previewContent: {
+    marginTop: "10px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "15px",
+  },
+
+  previewItem: {
+    color: "#D0D0D0",
+    fontSize: "12px",
+    fontWeight: "500",
+  },
+
+  previewMeta: {
+    marginTop: "4px",
+    color: "#666666",
+    fontSize: "9px",
+  },
+
+  previewPrice: {
+    color: "#C9A96E",
+    fontSize: "18px",
+    fontWeight: "600",
+  },
+
+  pricingExplanation: {
+    marginTop: "10px",
+    color: "#666666",
+    fontSize: "9px",
+    lineHeight: "1.5",
+  },
+
+  formError: {
+    marginTop: "15px",
+    padding: "10px 12px",
+    borderRadius: "8px",
+    border: "1px solid #402525",
+    background: "#180F0F",
+    color: "#C88989",
+    fontSize: "10px",
+    lineHeight: "1.5",
+  },
+
+  formSuccess: {
+    marginTop: "15px",
+    padding: "10px 12px",
+    borderRadius: "8px",
+    border: "1px solid #403523",
+    background: "#17130D",
+    color: "#C9A96E",
+    fontSize: "10px",
+    lineHeight: "1.5",
+  },
+
+  formActions: {
+    marginTop: "20px",
+    display: "flex",
+    justifyContent: "flex-end",
+    gap: "10px",
+  },
+
+  cancelButton: {
+    border: "1px solid #2D2D2D",
+    borderRadius: "8px",
+    background: "#111111",
+    color: "#888888",
+    padding: "10px 17px",
+    fontSize: "10px",
+    cursor: "pointer",
+  },
+
+  submitButton: {
+    border: "1px solid #B2945A",
+    borderRadius: "8px",
+    background: "#C9A96E",
+    color: "#080808",
+    padding: "10px 19px",
+    fontSize: "10px",
+    fontWeight: "700",
+    cursor: "pointer",
+    minWidth: "110px",
+  },
+
+  /* =======================================================
+     RESPONSIVE
+  ======================================================= */
 };
 
-const container = {
-  maxWidth: 1100,
-  margin: "0 auto",
-};
 
-const title = {
-  fontSize: "2rem",
-  marginBottom: 25,
-};
+/* =========================================================
+   RESPONSIVE CSS
+========================================================= */
 
-/* Top row */
-const topRow = {
-  display: "flex",
-  alignItems: "center",
-  gap: 20,
-  marginBottom: 20,
-};
+const responsiveStyle = document.createElement("style");
 
-/* Add button */
-const addButton = {
-  padding: "12px 20px",
-  borderRadius: 10,
-  border: "none",
-  background: "#00ff88",
-  color: "black",
-  fontWeight: "bold",
-  cursor: "pointer",
-  boxShadow: "0 0 18px rgba(0,255,136,0.6)",
-};
+responsiveStyle.innerHTML = `
+  @media (max-width: 1050px) {
+    .nightbite-dashboard-sidebar {
+      width: 210px !important;
+    }
 
-/* Tutorial text */
-const tutorial = {
-  opacity: 0.7,
-};
+    .nightbite-dashboard-main {
+      padding: 25px !important;
+    }
+  }
 
-/* Big glass panel */
-const panel = {
-  padding: 40,
-  borderRadius: 20,
-  background: "rgba(255,255,255,0.05)",
-  backdropFilter: "blur(18px)",
-  border: "1px solid rgba(0,255,136,0.4)",
-  boxShadow:
-    "0 0 40px rgba(0,255,136,0.15), 0 20px 60px rgba(0,0,0,0.7)",
-};
+  @media (max-width: 850px) {
+    .nightbite-dashboard-page {
+      flex-direction: column !important;
+    }
 
-/* Active deals card */
-const activeCard = {
-  width: 260,
-  padding: 24,
-  borderRadius: 16,
-  background: "rgba(0,0,0,0.6)",
-  border: "2px solid #00ff88",
-  boxShadow: "0 0 18px rgba(0,255,136,0.4)",
-};
+    .nightbite-dashboard-sidebar {
+      width: 100% !important;
+      min-height: auto !important;
+      border-right: none !important;
+      border-bottom: 1px solid #242424 !important;
+      padding: 18px !important;
+    }
 
-const cardTitle = {
-  marginBottom: 10,
-};
+    .nightbite-dashboard-nav {
+      flex-direction: row !important;
+      overflow-x: auto !important;
+      padding-top: 15px !important;
+    }
 
-const emptyText = {
-  opacity: 0.7,
-};
+    .nightbite-dashboard-sidebar-bottom {
+      display: none !important;
+    }
 
-const icon = {
-  fontSize: 40,
-  marginTop: 20,
-  textAlign: "center",
-};
+    .nightbite-dashboard-main {
+      padding: 22px !important;
+    }
+
+    .nightbite-stats-grid {
+      grid-template-columns:
+        repeat(2, minmax(0, 1fr)) !important;
+    }
+
+    .nightbite-content-grid {
+      grid-template-columns: 1fr !important;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .nightbite-dashboard-main {
+      padding: 18px !important;
+    }
+
+    .nightbite-dashboard-topbar {
+      align-items: flex-start !important;
+    }
+
+    .nightbite-profile-info {
+      display: none !important;
+    }
+
+    .nightbite-welcome {
+      flex-direction: column !important;
+      align-items: flex-start !important;
+    }
+
+    .nightbite-primary-button {
+      width: 100% !important;
+      justify-content: center !important;
+    }
+
+    .nightbite-stats-grid {
+      grid-template-columns: 1fr !important;
+    }
+
+    .nightbite-impact-panel {
+      flex-direction: column !important;
+      align-items: flex-start !important;
+    }
+
+    .nightbite-impact-metric {
+      align-items: flex-start !important;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .nightbite-dashboard-main {
+      padding: 14px !important;
+    }
+
+    .nightbite-form-grid {
+      grid-template-columns: 1fr !important;
+    }
+  }
+`;
+
+if (!document.head.querySelector(
+  "[data-nightbite-dashboard-style]"
+)) {
+  responsiveStyle.setAttribute(
+    "data-nightbite-dashboard-style",
+    "true"
+  );
+
+  document.head.appendChild(responsiveStyle);
+}
