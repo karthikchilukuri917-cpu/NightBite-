@@ -38,14 +38,22 @@ import RestaurantDashboard from "./pages/RestaurantDashboard";
 function AppLayout() {
   const location = useLocation();
 
-  const isSearchPage =
-    location.pathname === "/search";
+  const noGlobalUIPaths = [
+    "/search",
+    "/login",
+    "/login/student",
+    "/login/employee",
+    "/restaurant/login",
+    "/restaurant/register",
+  ];
+
+  const hideGlobalUI = noGlobalUIPaths.includes(location.pathname);
 
   return (
     <>
-      {!isSearchPage && <Navbar />}
+      {!hideGlobalUI && <Navbar />}
 
-      {!isSearchPage && <ChatPopup />}
+      {!hideGlobalUI && <ChatPopup />}
 
       <Routes>
         {/* Public */}

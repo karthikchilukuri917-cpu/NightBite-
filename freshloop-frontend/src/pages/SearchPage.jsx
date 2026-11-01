@@ -104,7 +104,7 @@ export default function SearchPage() {
           <button
             type="button"
             style={navItem}
-            onClick={() => navigate("/offers")}
+            onClick={() => navigate("/restaurants")}
           >
             <span style={navSymbol}>✦</span>
 

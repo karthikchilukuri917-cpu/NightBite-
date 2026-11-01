@@ -175,7 +175,7 @@ export default function RestaurantLogin() {
 ========================================================= */
 
 const page = {
-  minHeight: "100vh",
+  minHeight: "100dvh",
   width: "100%",
   display: "flex",
   alignItems: "center",
@@ -185,7 +185,7 @@ const page = {
   background:
     "radial-gradient(circle at 50% 20%, rgba(201,169,110,0.08), transparent 32%), #080808",
   color: "#F2F2F2",
-  padding: "90px 20px 40px",
+  padding: "20px",
   boxSizing: "border-box",
 };
 
@@ -223,7 +223,9 @@ const silverGlow = {
 
 const glassCard = {
   width: "100%",
-  maxWidth: 430,
+  maxWidth: "480px",
+  maxHeight: "calc(100dvh - 40px)",
+  overflowY: "auto",
   padding: "38px 38px 30px",
   boxSizing: "border-box",
   borderRadius: 22,

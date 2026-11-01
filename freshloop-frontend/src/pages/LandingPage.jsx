@@ -4,9 +4,8 @@ import { useNavigate } from "react-router-dom";
 export default function LandingPage() {
   const navigate = useNavigate();
 
-  const [address, setAddress] = useState(
-    localStorage.getItem("address") || ""
-  );
+  const [address, setAddress] = useState("");
+  const [draftAddress, setDraftAddress] = useState("");
 
   const [showLocation, setShowLocation] = useState(false);
   const [showLocationPermission, setShowLocationPermission] = useState(false);
@@ -76,9 +75,9 @@ export default function LandingPage() {
           const detectedAddress =
             data.display_name || `${latitude}, ${longitude}`;
 
-          setAddress(detectedAddress);
+          setDraftAddress(detectedAddress);
         } catch {
-          setAddress(`${latitude}, ${longitude}`);
+          setDraftAddress(`${latitude}, ${longitude}`);
         }
 
         setLoading(false);
@@ -99,14 +98,15 @@ export default function LandingPage() {
   };
 
   const confirmLocation = () => {
-    if (!address.trim()) {
+    if (!draftAddress.trim()) {
       alert("Please enter your delivery address.");
       return;
     }
 
-    localStorage.setItem("address", address.trim());
+    const confirmedAddress = draftAddress.trim();
 
-    setAddress(address.trim());
+    localStorage.setItem("address", confirmedAddress);
+    setAddress(confirmedAddress);
     setShowLocation(false);
   };
 
@@ -200,9 +200,9 @@ export default function LandingPage() {
                   {/* MANUAL ADDRESS FIRST */}
 
                   <textarea
-                    value={address}
+                    value={draftAddress}
                     onChange={(event) =>
-                      setAddress(event.target.value)
+                      setDraftAddress(event.target.value)
                     }
                     placeholder="Enter your delivery address..."
                     style={locationInput}

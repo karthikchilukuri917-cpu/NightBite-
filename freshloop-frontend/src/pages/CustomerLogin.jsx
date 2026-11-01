@@ -178,10 +178,12 @@ export default function CustomerLogin() {
 /* ================= STYLES ================= */
 
 const page = {
-  minHeight: "100vh",
+  minHeight: "100dvh",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
+  padding: "20px",
+  boxSizing: "border-box",
   background:
     "radial-gradient(circle at center, #04130f 0%, #010201 70%)",
   position: "relative",
