@@ -75,6 +75,10 @@ a {
   background: #454238;
 }
 
+.form-scroll-area::-webkit-scrollbar {
+  display: none;
+}
+
 @media (max-width: 900px) {
   body {
     overflow-x: hidden;

@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -77,7 +76,10 @@ export default function StudentRegister() {
         return;
       }
 
-      localStorage.setItem("token", data.access_token);
+      localStorage.setItem(
+        "token",
+        data.access_token
+      );
 
       const user = {
         role: "customer",
@@ -122,64 +124,144 @@ export default function StudentRegister() {
 
   return (
     <div style={page}>
-      {/* Background accents */}
+      <style>{`
+        * {
+          box-sizing: border-box;
+        }
+
+        .student-input::placeholder {
+          color: #6f6a63;
+        }
+
+        .student-input:focus {
+          border-color: rgba(212, 175, 55, 0.7) !important;
+          box-shadow: 0 0 0 4px rgba(212, 175, 55, 0.08);
+        }
+
+        @media (max-width: 900px) {
+          .student-layout {
+            grid-template-columns: 1fr !important;
+          }
+
+          .student-hero {
+            display: none !important;
+          }
+
+          .student-page-main {
+            padding: 20px !important;
+          }
+
+          .student-form-card {
+            max-width: 620px !important;
+          }
+        }
+
+        @media (max-width: 560px) {
+          .student-header {
+            padding: 0 20px !important;
+          }
+
+          .student-page-main {
+            padding: 14px !important;
+          }
+
+          .student-form-header {
+            padding: 28px 24px 22px !important;
+          }
+
+          .form-scroll-area {
+            padding: 20px 24px 28px !important;
+          }
+
+          .student-two-column {
+            grid-template-columns: 1fr !important;
+          }
+
+          .student-brand-text {
+            font-size: 16px !important;
+          }
+        }
+      `}</style>
+
       <div style={goldGlowOne} />
       <div style={goldGlowTwo} />
 
-      {/* Fixed Header */}
-      <header style={header}>
-        <div
-          style={brand}
+      <header
+        style={header}
+        className="student-header"
+      >
+        <button
+          style={brandButton}
           onClick={() => navigate("/")}
+          type="button"
         >
           <span style={moon}>☾</span>
-          <span>NIGHTBITE</span>
-        </div>
+
+          <span
+            style={brandText}
+            className="student-brand-text"
+          >
+            NIGHTBITE
+          </span>
+        </button>
 
         <button
           style={backButton}
           onClick={() => navigate(-1)}
+          type="button"
         >
-          ← Back
+          <span>←</span>
+          Back
         </button>
       </header>
 
-      {/* Only this area scrolls */}
-      <main style={scrollArea}>
-        <div style={layout}>
+      <main
+        style={scrollArea}
+        className="student-page-main"
+      >
+        <div
+          style={layout}
+          className="student-layout"
+        >
+          <section
+            style={heroPanel}
+            className="student-hero"
+          >
+            <div>
+              <div style={heroBadge}>
+                STUDENT ACCESS
+              </div>
 
-          {/* LEFT SIDE — BRAND EXPERIENCE */}
-          <section style={heroPanel}>
-            <div style={heroBadge}>
-              STUDENT ACCESS
-            </div>
+              <h1 style={heroTitle}>
+                Better nights.
+                <br />
+                <span style={goldText}>
+                  Better bites.
+                </span>
+              </h1>
 
-            <h1 style={heroTitle}>
-              Better nights.
-              <br />
-              <span style={goldText}>
-                Better bites.
-              </span>
-            </h1>
+              <p style={heroDescription}>
+                Discover affordable late-night meals
+                and exclusive offers created
+                for students.
+              </p>
 
-            <p style={heroDescription}>
-              Discover affordable late-night meals
-              and exclusive offers made for students.
-            </p>
+              <div style={featureList}>
+                <Feature
+                  number="01"
+                  text="Exclusive student-friendly deals"
+                />
 
-            <div style={featureList}>
-              <Feature
-                number="01"
-                text="Exclusive student-friendly deals"
-              />
-              <Feature
-                number="02"
-                text="Discover nearby restaurants"
-              />
-              <Feature
-                number="03"
-                text="Save good food from going to waste"
-              />
+                <Feature
+                  number="02"
+                  text="Discover nearby restaurants"
+                />
+
+                <Feature
+                  number="03"
+                  text="Save good food from going to waste"
+                />
+              </div>
             </div>
 
             <div style={heroFooter}>
@@ -188,10 +270,12 @@ export default function StudentRegister() {
             </div>
           </section>
 
-          {/* RIGHT SIDE — FORM */}
           <section style={formPanel}>
-            <div style={formCard}>
-              <div style={formHeader}>
+            <div style={formContent} className="student-form-card">
+              <div
+                style={formHeader}
+                className="student-form-header"
+              >
                 <p style={eyebrow}>
                   CREATE YOUR ACCOUNT
                 </p>
@@ -206,7 +290,10 @@ export default function StudentRegister() {
                 </p>
               </div>
 
-              <div style={formScrollArea}>
+              <div
+                style={formScrollArea}
+                className="form-scroll-area"
+              >
                 <form
                   onSubmit={handleSubmit}
                   style={formStyle}
@@ -237,7 +324,10 @@ export default function StudentRegister() {
                     onChange={handleChange}
                   />
 
-                  <div style={twoColumnInputs}>
+                  <div
+                    style={twoColumnInputs}
+                    className="student-two-column"
+                  >
                     <Input
                       label="STUDENT ID"
                       placeholder="Your student ID"
@@ -269,17 +359,25 @@ export default function StudentRegister() {
                     {loading
                       ? "Creating your account..."
                       : "Create Account"}
+
                     {!loading && (
-                      <span style={arrow}>→</span>
+                      <span style={arrow}>
+                        →
+                      </span>
                     )}
                   </button>
                 </form>
 
                 <div style={loginSection}>
-                  Already have an account?
+                  <span>
+                    Already have an account?
+                  </span>
+
                   <button
                     style={loginButton}
-                    onClick={() => navigate("/login")}
+                    onClick={() =>
+                      navigate("/login")
+                    }
                     type="button"
                   >
                     Log in →
@@ -288,7 +386,6 @@ export default function StudentRegister() {
               </div>
             </div>
           </section>
-
         </div>
       </main>
     </div>
@@ -324,6 +421,7 @@ function Input({
       </label>
 
       <input
+        className="student-input"
         style={input}
         placeholder={placeholder}
         name={name}
@@ -336,10 +434,6 @@ function Input({
   );
 }
 
-/* =========================================
-   NIGHTBITE — PREMIUM GOLD & BLACK STYLES
-========================================= */
-
 const page = {
   height: "100dvh",
   width: "100%",
@@ -348,7 +442,7 @@ const page = {
   display: "flex",
   flexDirection: "column",
   background:
-    "radial-gradient(circle at 20% 20%, #17130a 0%, #0a0a0a 32%, #050505 75%)",
+    "radial-gradient(circle at 18% 15%, #17130a 0%, #0b0b0b 35%, #050505 80%)",
   color: "#F5F1E8",
   fontFamily:
     "Inter, system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
@@ -362,20 +456,20 @@ const header = {
   justifyContent: "space-between",
   padding: "0 48px",
   borderBottom:
-    "1px solid rgba(212, 175, 55, 0.13)",
-  background: "rgba(5,5,5,0.75)",
-  backdropFilter: "blur(16px)",
+    "1px solid rgba(212, 175, 55, 0.12)",
+  background: "rgba(5, 5, 5, 0.78)",
+  backdropFilter: "blur(18px)",
   position: "relative",
-  zIndex: 5,
+  zIndex: 10,
 };
 
-const brand = {
+const brandButton = {
+  border: "none",
+  background: "transparent",
+  padding: 0,
   display: "flex",
   alignItems: "center",
   gap: "10px",
-  fontSize: "20px",
-  fontWeight: "800",
-  letterSpacing: "1.5px",
   color: "#F5F1E8",
   cursor: "pointer",
 };
@@ -386,14 +480,23 @@ const moon = {
   lineHeight: 1,
 };
 
+const brandText = {
+  fontSize: "20px",
+  fontWeight: "800",
+  letterSpacing: "1.5px",
+};
+
 const backButton = {
-  background: "transparent",
   border:
-    "1px solid rgba(212, 175, 55, 0.28)",
+    "1px solid rgba(212, 175, 55, 0.25)",
+  background: "rgba(212, 175, 55, 0.04)",
   color: "#D4AF37",
-  padding: "9px 18px",
+  padding: "10px 18px",
   borderRadius: "999px",
   fontSize: "14px",
+  display: "flex",
+  alignItems: "center",
+  gap: "8px",
   cursor: "pointer",
 };
 
@@ -404,7 +507,6 @@ const scrollArea = {
   position: "relative",
   zIndex: 2,
   padding: "28px 48px",
-  boxSizing: "border-box",
 };
 
 const layout = {
@@ -415,36 +517,42 @@ const layout = {
   display: "grid",
   gridTemplateColumns:
     "minmax(340px, 1fr) minmax(420px, 1fr)",
-  alignItems: "center",
   gap: "70px",
+  overflow: "hidden",
+  boxSizing: "border-box",
+};
+
+const heroPanel = {
+  minHeight: 0,
+  height: "100%",
+  display: "flex",
+  flexDirection: "column",
+  justifyContent: "space-between",
+  padding: "18px 20px 18px 10px",
   boxSizing: "border-box",
   overflow: "hidden",
 };
 
-const heroPanel = {
-  padding: "30px 20px 30px 10px",
-};
-
 const heroBadge = {
-  display: "inline-block",
+  display: "inline-flex",
+  alignItems: "center",
   padding: "7px 12px",
   border:
-    "1px solid rgba(212,175,55,0.35)",
+    "1px solid rgba(212, 175, 55, 0.32)",
   borderRadius: "999px",
   color: "#D4AF37",
+  background: "rgba(212, 175, 55, 0.06)",
   fontSize: "11px",
   fontWeight: "700",
   letterSpacing: "1.5px",
   marginBottom: "24px",
-  background:
-    "rgba(212,175,55,0.06)",
 };
 
 const heroTitle = {
   margin: 0,
-  fontSize: "clamp(46px, 5vw, 76px)",
+  fontSize: "clamp(48px, 5vw, 76px)",
   lineHeight: 1.02,
-  letterSpacing: "-2px",
+  letterSpacing: "-2.5px",
   fontWeight: "750",
 };
 
@@ -453,17 +561,17 @@ const goldText = {
 };
 
 const heroDescription = {
-  maxWidth: "480px",
-  margin: "24px 0 38px",
+  maxWidth: "460px",
+  margin: "24px 0 36px",
   color: "#AAA59B",
-  fontSize: "17px",
+  fontSize: "16px",
   lineHeight: 1.7,
 };
 
 const featureList = {
   display: "flex",
   flexDirection: "column",
-  gap: "18px",
+  gap: "16px",
 };
 
 const feature = {
@@ -475,12 +583,13 @@ const feature = {
 const featureNumber = {
   width: "34px",
   height: "34px",
+  flexShrink: 0,
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
   borderRadius: "50%",
   border:
-    "1px solid rgba(212,175,55,0.35)",
+    "1px solid rgba(212, 175, 55, 0.32)",
   color: "#D4AF37",
   fontSize: "11px",
   fontWeight: "700",
@@ -495,7 +604,8 @@ const heroFooter = {
   display: "flex",
   alignItems: "center",
   gap: "12px",
-  marginTop: "42px",
+  flexShrink: 0,
+  marginTop: "20px",
   color: "#746D62",
   fontSize: "10px",
   fontWeight: "700",
@@ -511,31 +621,37 @@ const heroLine = {
 const formPanel = {
   width: "100%",
   height: "100%",
+  minHeight: 0,
   display: "flex",
   justifyContent: "center",
-  alignItems: "center",
+  alignItems: "stretch",
   overflow: "hidden",
 };
 
-const formCard = {
+const formContent = {
   width: "100%",
+  height: "100%",
   maxWidth: "540px",
-  height: "calc(100dvh - 130px)",
-  maxHeight: "760px",
+  minHeight: 0,
   display: "flex",
   flexDirection: "column",
+  boxSizing: "border-box",
   borderRadius: "24px",
   background:
     "linear-gradient(145deg, rgba(255,255,255,0.055), rgba(255,255,255,0.018))",
   border: "1px solid rgba(255,255,255,0.09)",
   boxShadow:
     "0 30px 80px rgba(0,0,0,0.45)",
+  backdropFilter: "blur(18px)",
   overflow: "hidden",
 };
 
 const formHeader = {
-  padding: "42px 42px 0",
-  marginBottom: "30px",
+  flexShrink: 0,
+  padding: "34px 42px 26px",
+  borderBottom:
+    "1px solid rgba(255,255,255,0.07)",
+  boxSizing: "border-box",
 };
 
 const formScrollArea = {
@@ -543,9 +659,10 @@ const formScrollArea = {
   minHeight: 0,
   overflowY: "auto",
   overflowX: "hidden",
-  padding: "0 42px 42px",
-  scrollbarWidth: "thin",
-  scrollbarColor: "#D4AF37 transparent",
+  padding: "26px 42px 32px",
+  boxSizing: "border-box",
+  scrollbarWidth: "none",
+  msOverflowStyle: "none",
 };
 
 const eyebrow = {
@@ -558,7 +675,9 @@ const eyebrow = {
 
 const formTitle = {
   margin: 0,
+  color: "#F5F1E8",
   fontSize: "32px",
+  lineHeight: 1.15,
   letterSpacing: "-0.8px",
 };
 
@@ -572,7 +691,7 @@ const formDescription = {
 const formStyle = {
   display: "flex",
   flexDirection: "column",
-  gap: "18px",
+  gap: "16px",
 };
 
 const twoColumnInputs = {
@@ -596,9 +715,8 @@ const labelStyle = {
 
 const input = {
   width: "100%",
-  height: "52px",
+  height: "50px",
   padding: "0 16px",
-  boxSizing: "border-box",
   borderRadius: "12px",
   border:
     "1px solid rgba(255,255,255,0.13)",
@@ -606,12 +724,14 @@ const input = {
   color: "#F5F1E8",
   outline: "none",
   fontSize: "14px",
+  transition:
+    "border-color 0.2s ease, box-shadow 0.2s ease",
 };
 
 const submitButton = {
   width: "100%",
-  height: "54px",
-  marginTop: "6px",
+  minHeight: "54px",
+  marginTop: "4px",
   border: "none",
   borderRadius: "12px",
   background:
@@ -619,7 +739,6 @@ const submitButton = {
   color: "#16120A",
   fontSize: "15px",
   fontWeight: "800",
-  cursor: "pointer",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
@@ -634,8 +753,8 @@ const arrow = {
 };
 
 const loginSection = {
-  marginTop: "24px",
-  paddingTop: "22px",
+  marginTop: "22px",
+  paddingTop: "20px",
   borderTop:
     "1px solid rgba(255,255,255,0.07)",
   textAlign: "center",
@@ -656,11 +775,11 @@ const loginButton = {
 
 const goldGlowOne = {
   position: "absolute",
-  width: "420px",
-  height: "420px",
+  width: "440px",
+  height: "440px",
   borderRadius: "50%",
-  top: "-220px",
-  left: "-150px",
+  top: "-240px",
+  left: "-180px",
   background:
     "radial-gradient(circle, rgba(212,175,55,0.10), transparent 70%)",
   pointerEvents: "none",
@@ -668,11 +787,11 @@ const goldGlowOne = {
 
 const goldGlowTwo = {
   position: "absolute",
-  width: "500px",
-  height: "500px",
+  width: "520px",
+  height: "520px",
   borderRadius: "50%",
-  right: "-220px",
-  bottom: "-250px",
+  right: "-250px",
+  bottom: "-280px",
   background:
     "radial-gradient(circle, rgba(212,175,55,0.08), transparent 70%)",
   pointerEvents: "none",
