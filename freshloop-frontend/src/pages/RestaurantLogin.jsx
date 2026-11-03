@@ -10,447 +10,511 @@ export default function RestaurantLogin() {
   });
 
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
+
+  const API_URL =
+    import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
+    setError("");
   };
 
   const handleLogin = async (e) => {
     e.preventDefault();
 
+    if (loading) return;
+
     setLoading(true);
+    setError("");
 
     try {
-      const res = await fetch(
-        `${import.meta.env.VITE_API_URL}/auth/login`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(form),
-        }
-      );
+      const res = await fetch(`${API_URL}/auth/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(form),
+      });
 
       const data = await res.json();
 
       if (!res.ok) {
-        alert(data.detail || "Invalid credentials");
+        setError(data.detail || "Invalid email or password.");
         return;
       }
 
-      /* SAVE TOKEN */
+      if (!data.access_token) {
+        setError("Login failed. Authentication token was not received.");
+        return;
+      }
+
+      // SAVE TOKEN
       localStorage.setItem("token", data.access_token);
 
-      /* SAVE RESTAURANT SESSION USER */
+      // SAVE RESTAURANT SESSION
       const userData = {
         role: "restaurant",
         type: null,
         name: data.restaurant_name || "Restaurant",
-        email: form.email,
+        email: form.email.trim(),
       };
 
       localStorage.setItem("user", JSON.stringify(userData));
 
-      /* REDIRECT */
+      // REDIRECT
       navigate("/restaurant/dashboard");
-    } catch (error) {
-      console.error(error);
-      alert("Server error");
+    } catch (err) {
+      console.error("Restaurant login error:", err);
+      setError("Unable to connect to the server. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div style={page}>
-      {/* Background glow */}
-      <div style={goldGlow}></div>
-      <div style={silverGlow}></div>
+    <>
+      {/* GLOBAL VIEWPORT + SCROLLBAR RULES */}
+      <style>{`
+        html,
+        body,
+        #root {
+          width: 100%;
+          height: 100%;
+          margin: 0;
+          overflow: hidden !important;
+        }
 
-      <div style={glassCard}>
-        {/* BRAND */}
-        <div style={brand}>
-          <div style={brandIcon}>☾</div>
+        * {
+          box-sizing: border-box;
+        }
 
-          <div>
-            <div style={brandName}>NIGHTBITE</div>
-            <div style={brandSubtitle}>RESTAURANT PORTAL</div>
+        .restaurant-login-page {
+          width: 100%;
+          height: 100vh;
+          height: 100dvh;
+          overflow: hidden;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .restaurant-login-card {
+          max-height: 90vh;
+          max-height: 90dvh;
+          overflow-y: auto;
+          scrollbar-width: none;
+          -ms-overflow-style: none;
+          overscroll-behavior: contain;
+        }
+
+        .restaurant-login-card::-webkit-scrollbar {
+          display: none;
+        }
+
+        .restaurant-login-input:focus {
+          border-color: rgba(201,169,110,0.8) !important;
+          box-shadow: 0 0 0 3px rgba(201,169,110,0.08);
+        }
+
+        .restaurant-login-button:hover:not(:disabled) {
+          filter: brightness(1.1);
+          transform: translateY(-1px);
+        }
+
+        .restaurant-login-register:hover {
+          color: #E0C080 !important;
+        }
+
+        @media (max-width: 520px) {
+          .restaurant-login-card {
+            padding: 28px 22px 24px !important;
+            border-radius: 18px !important;
+          }
+
+          .restaurant-login-title {
+            font-size: 30px !important;
+          }
+        }
+
+        @media (max-height: 650px) {
+          .restaurant-login-card {
+            padding-top: 22px !important;
+            padding-bottom: 20px !important;
+          }
+
+          .restaurant-login-brand {
+            margin-bottom: 22px !important;
+          }
+
+          .restaurant-login-heading {
+            margin-bottom: 20px !important;
+          }
+
+          .restaurant-login-footer {
+            margin-top: 20px !important;
+          }
+        }
+      `}</style>
+
+      <div className="restaurant-login-page" style={styles.page}>
+        <div style={styles.goldGlow}></div>
+        <div style={styles.silverGlow}></div>
+
+        <div className="restaurant-login-card" style={styles.card}>
+          {/* BRAND */}
+          <div className="restaurant-login-brand" style={styles.brand}>
+            <div style={styles.brandIcon}>☾</div>
+
+            <div>
+              <div style={styles.brandName}>NIGHTBITE</div>
+              <div style={styles.brandSubtitle}>
+                RESTAURANT PORTAL
+              </div>
+            </div>
           </div>
-        </div>
 
-        {/* TITLE */}
-        <div style={headingSection}>
-          <h1 style={title}>Welcome back.</h1>
+          {/* HEADING */}
+          <div
+            className="restaurant-login-heading"
+            style={styles.headingSection}
+          >
+            <h1
+              className="restaurant-login-title"
+              style={styles.heading}
+            >
+              Welcome back.
+            </h1>
 
-          <p style={subtitle}>
-            Sign in to manage your restaurant and tonight's
-            offerings.
-          </p>
-        </div>
-
-        {/* FORM */}
-        <form onSubmit={handleLogin} style={formStyle}>
-          <div style={field}>
-            <label style={label}>EMAIL ADDRESS</label>
-
-            <input
-              style={input}
-              placeholder="Enter your email"
-              name="email"
-              type="email"
-              value={form.email}
-              onChange={handleChange}
-              required
-            />
+            <p style={styles.subtitle}>
+              Sign in to manage your restaurant, update your offerings
+              and manage your NightBite dashboard.
+            </p>
           </div>
 
-          <div style={field}>
-            <div style={passwordHeader}>
-              <label style={label}>PASSWORD</label>
+          {/* LOGIN FORM */}
+          <form onSubmit={handleLogin} style={styles.form}>
+            <div style={styles.field}>
+              <label style={styles.label}>EMAIL ADDRESS</label>
 
-              <span style={forgotPassword}>
-                Forgot password?
-              </span>
+              <input
+                className="restaurant-login-input"
+                style={styles.input}
+                type="email"
+                name="email"
+                placeholder="Enter your restaurant email"
+                value={form.email}
+                onChange={handleChange}
+                autoComplete="username"
+                required
+              />
             </div>
 
-            <input
-              style={input}
-              placeholder="Enter your password"
-              name="password"
-              type="password"
-              value={form.password}
-              onChange={handleChange}
-              required
-            />
-          </div>
+            <div style={styles.field}>
+              <label style={styles.label}>PASSWORD</label>
 
-          <button
-            type="submit"
-            style={{
-              ...button,
-              opacity: loading ? 0.65 : 1,
-              cursor: loading ? "not-allowed" : "pointer",
-            }}
-            disabled={loading}
-          >
-            <span>
-              {loading ? "SIGNING IN..." : "SIGN IN"}
+              <div style={styles.passwordWrapper}>
+                <input
+                  className="restaurant-login-input"
+                  style={styles.passwordInput}
+                  type={showPassword ? "text" : "password"}
+                  name="password"
+                  placeholder="Enter your password"
+                  value={form.password}
+                  onChange={handleChange}
+                  autoComplete="current-password"
+                  required
+                />
+
+                <button
+                  type="button"
+                  style={styles.togglePassword}
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? "HIDE" : "SHOW"}
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <div style={styles.error}>
+                {error}
+              </div>
+            )}
+
+            <button
+              className="restaurant-login-button"
+              type="submit"
+              style={{
+                ...styles.button,
+                opacity: loading ? 0.65 : 1,
+                cursor: loading ? "not-allowed" : "pointer",
+              }}
+              disabled={loading}
+            >
+              <span>
+                {loading ? "SIGNING IN..." : "SIGN IN"}
+              </span>
+
+              {!loading && (
+                <span style={{ fontSize: "20px" }}>→</span>
+              )}
+            </button>
+          </form>
+
+          {/* REGISTER */}
+          <div style={styles.registerSection}>
+            <span style={styles.registerText}>
+              New to NightBite?
             </span>
 
-            {!loading && <span style={buttonArrow}>→</span>}
-          </button>
-        </form>
+            <button
+              className="restaurant-login-register"
+              type="button"
+              style={styles.registerButton}
+              onClick={() => navigate("/restaurant/register")}
+            >
+              Create Restaurant Account →
+            </button>
+          </div>
 
-        {/* CREATE ACCOUNT */}
-        <div style={registerSection}>
-          <span style={registerText}>
-            New to NightBite?
-          </span>
-
-          <button
-            type="button"
-            style={registerButton}
-            onClick={() => navigate("/restaurant/register")}
+          {/* FOOTER */}
+          <div
+            className="restaurant-login-footer"
+            style={styles.footer}
           >
-            Create Restaurant Account
-          </button>
-        </div>
-
-        {/* FOOTER */}
-        <div style={footer}>
-          <span style={footerLine}></span>
-
-          <span style={footerText}>
             GOOD FOOD. BETTER NIGHTS.
-          </span>
-
-          <span style={footerLine}></span>
+          </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
-/* =========================================================
-   PAGE
-========================================================= */
+/* =========================================
+   STYLES
+========================================= */
 
-const page = {
-  minHeight: "100dvh",
-  width: "100%",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  position: "relative",
-  overflow: "hidden",
-  background:
-    "radial-gradient(circle at 50% 20%, rgba(201,169,110,0.08), transparent 32%), #080808",
-  color: "#F2F2F2",
-  padding: "20px",
-  boxSizing: "border-box",
+const styles = {
+  page: {
+    position: "relative",
+    background:
+      "radial-gradient(circle at 50% 20%, rgba(201,169,110,0.09), transparent 35%), #080808",
+    color: "#F2F2F2",
+    fontFamily: "Arial, sans-serif",
+    padding: "15px",
+  },
+
+  goldGlow: {
+    position: "absolute",
+    width: "400px",
+    height: "400px",
+    borderRadius: "50%",
+    background: "rgba(201,169,110,0.07)",
+    filter: "blur(110px)",
+    top: "-160px",
+    right: "-100px",
+    pointerEvents: "none",
+  },
+
+  silverGlow: {
+    position: "absolute",
+    width: "350px",
+    height: "350px",
+    borderRadius: "50%",
+    background: "rgba(200,200,200,0.025)",
+    filter: "blur(110px)",
+    bottom: "-150px",
+    left: "-100px",
+    pointerEvents: "none",
+  },
+
+  card: {
+    width: "100%",
+    maxWidth: "460px",
+    padding: "38px",
+    borderRadius: "23px",
+    background:
+      "linear-gradient(145deg, rgba(25,25,25,0.97), rgba(12,12,12,0.98))",
+    border: "1px solid rgba(201,169,110,0.3)",
+    boxShadow: "0 30px 100px rgba(0,0,0,0.7)",
+    backdropFilter: "blur(20px)",
+    position: "relative",
+    zIndex: 2,
+  },
+
+  brand: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "12px",
+    marginBottom: "35px",
+  },
+
+  brandIcon: {
+    width: "43px",
+    height: "43px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: "50%",
+    border: "1px solid rgba(201,169,110,0.5)",
+    color: "#D4AF37",
+    fontSize: "25px",
+    background: "rgba(201,169,110,0.07)",
+  },
+
+  brandName: {
+    fontSize: "19px",
+    fontWeight: "900",
+    letterSpacing: "3px",
+    color: "#F2F2F2",
+  },
+
+  brandSubtitle: {
+    marginTop: "5px",
+    fontSize: "9px",
+    fontWeight: "700",
+    letterSpacing: "2px",
+    color: "#C9A96E",
+  },
+
+  headingSection: {
+    marginBottom: "30px",
+  },
+
+  heading: {
+    margin: 0,
+    fontSize: "34px",
+    fontWeight: "800",
+    letterSpacing: "-1px",
+    color: "#F2F2F2",
+  },
+
+  subtitle: {
+    margin: "12px 0 0",
+    color: "#999",
+    fontSize: "13px",
+    lineHeight: "1.7",
+  },
+
+  form: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "20px",
+  },
+
+  field: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "9px",
+  },
+
+  label: {
+    fontSize: "10px",
+    fontWeight: "800",
+    letterSpacing: "1.5px",
+    color: "#C9A96E",
+  },
+
+  input: {
+    width: "100%",
+    padding: "15px",
+    borderRadius: "11px",
+    border: "1px solid rgba(200,200,200,0.15)",
+    outline: "none",
+    background: "rgba(255,255,255,0.045)",
+    color: "#F2F2F2",
+    fontSize: "14px",
+  },
+
+  passwordWrapper: {
+    position: "relative",
+  },
+
+  passwordInput: {
+    width: "100%",
+    padding: "15px 65px 15px 15px",
+    borderRadius: "11px",
+    border: "1px solid rgba(200,200,200,0.15)",
+    outline: "none",
+    background: "rgba(255,255,255,0.045)",
+    color: "#F2F2F2",
+    fontSize: "14px",
+  },
+
+  togglePassword: {
+    position: "absolute",
+    right: "14px",
+    top: "50%",
+    transform: "translateY(-50%)",
+    border: "none",
+    background: "transparent",
+    color: "#C9A96E",
+    fontSize: "11px",
+    fontWeight: "bold",
+    cursor: "pointer",
+  },
+
+  error: {
+    padding: "12px",
+    borderRadius: "9px",
+    background: "rgba(255,70,70,0.08)",
+    border: "1px solid rgba(255,70,70,0.25)",
+    color: "#ff7777",
+    fontSize: "12px",
+    lineHeight: "1.5",
+  },
+
+  button: {
+    width: "100%",
+    padding: "16px",
+    marginTop: "5px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderRadius: "11px",
+    border: "1px solid rgba(224,192,128,0.7)",
+    background: "linear-gradient(135deg, #C9A96E, #E0C080)",
+    color: "#080808",
+    fontSize: "12px",
+    fontWeight: "900",
+    letterSpacing: "1.5px",
+    boxShadow: "0 10px 30px rgba(201,169,110,0.12)",
+    transition: "all 0.2s ease",
+  },
+
+  registerSection: {
+    marginTop: "28px",
+    paddingTop: "23px",
+    borderTop: "1px solid rgba(255,255,255,0.08)",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: "12px",
+  },
+
+  registerText: {
+    color: "#888",
+    fontSize: "12px",
+  },
+
+  registerButton: {
+    border: "none",
+    background: "transparent",
+    color: "#C9A96E",
+    fontSize: "13px",
+    fontWeight: "800",
+    cursor: "pointer",
+  },
+
+  footer: {
+    marginTop: "30px",
+    textAlign: "center",
+    color: "#555",
+    fontSize: "8px",
+    fontWeight: "800",
+    letterSpacing: "2px",
+  },
 };
-
-/* =========================================================
-   BACKGROUND GLOWS
-========================================================= */
-
-const goldGlow = {
-  position: "absolute",
-  width: 420,
-  height: 420,
-  borderRadius: "50%",
-  background: "rgba(201,169,110,0.055)",
-  filter: "blur(100px)",
-  top: -150,
-  right: -100,
-  pointerEvents: "none",
-};
-
-const silverGlow = {
-  position: "absolute",
-  width: 350,
-  height: 350,
-  borderRadius: "50%",
-  background: "rgba(200,200,200,0.025)",
-  filter: "blur(110px)",
-  bottom: -150,
-  left: -100,
-  pointerEvents: "none",
-};
-
-/* =========================================================
-   CARD
-========================================================= */
-
-const glassCard = {
-  width: "100%",
-  maxWidth: "480px",
-  maxHeight: "calc(100dvh - 40px)",
-  overflowY: "auto",
-  padding: "38px 38px 30px",
-  boxSizing: "border-box",
-  borderRadius: 22,
-  background:
-    "linear-gradient(145deg, rgba(24,24,24,0.96), rgba(12,12,12,0.97))",
-  border: "1px solid rgba(201,169,110,0.24)",
-  boxShadow:
-    "0 30px 100px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.035)",
-  backdropFilter: "blur(20px)",
-  WebkitBackdropFilter: "blur(20px)",
-  position: "relative",
-  zIndex: 2,
-};
-
-/* =========================================================
-   BRAND
-========================================================= */
-
-const brand = {
-  display: "flex",
-  alignItems: "center",
-  gap: 11,
-  marginBottom: 38,
-};
-
-const brandIcon = {
-  width: 38,
-  height: 38,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  borderRadius: "50%",
-  border: "1px solid rgba(201,169,110,0.4)",
-  color: "#C9A96E",
-  fontSize: 23,
-  background: "rgba(201,169,110,0.06)",
-};
-
-const brandName = {
-  fontSize: 17,
-  fontWeight: 850,
-  letterSpacing: "0.08em",
-  color: "#F2F2F2",
-};
-
-const brandSubtitle = {
-  marginTop: 3,
-  fontSize: 8,
-  fontWeight: 700,
-  letterSpacing: "0.18em",
-  color: "#8E8E8E",
-};
-
-/* =========================================================
-   HEADING
-========================================================= */
-
-const headingSection = {
-  marginBottom: 30,
-};
-
-const title = {
-  margin: 0,
-  fontSize: 38,
-  lineHeight: 1,
-  letterSpacing: "-0.045em",
-  fontWeight: 800,
-  color: "#F2F2F2",
-};
-
-const subtitle = {
-  margin: "13px 0 0",
-  maxWidth: 350,
-  color: "#8E8E8E",
-  fontSize: 13,
-  lineHeight: 1.6,
-};
-
-/* =========================================================
-   FORM
-========================================================= */
-
-const formStyle = {
-  display: "flex",
-  flexDirection: "column",
-  gap: 20,
-};
-
-const field = {
-  display: "flex",
-  flexDirection: "column",
-  gap: 8,
-};
-
-const passwordHeader = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-};
-
-const label = {
-  fontSize: 9,
-  fontWeight: 800,
-  letterSpacing: "0.15em",
-  color: "#8E8E8E",
-};
-
-const forgotPassword = {
-  fontSize: 10,
-  color: "#C9A96E",
-  cursor: "pointer",
-};
-
-const input = {
-  width: "100%",
-  boxSizing: "border-box",
-  padding: "14px 15px",
-  borderRadius: 11,
-  border: "1px solid rgba(200,200,200,0.13)",
-  outline: "none",
-  background: "rgba(255,255,255,0.045)",
-  color: "#F2F2F2",
-  fontSize: 13,
-  transition: "all 0.2s ease",
-};
-
-const button = {
-  marginTop: 5,
-  width: "100%",
-  padding: "14px 17px",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  borderRadius: 11,
-  border: "1px solid rgba(224,192,128,0.7)",
-  background:
-    "linear-gradient(135deg, #C9A96E, #E0C080)",
-  color: "#080808",
-  fontSize: 12,
-  fontWeight: 900,
-  letterSpacing: "0.08em",
-  boxShadow:
-    "0 10px 30px rgba(201,169,110,0.12)",
-  transition: "all 0.2s ease",
-};
-
-const buttonArrow = {
-  fontSize: 18,
-  fontWeight: 400,
-};
-
-/* =========================================================
-   REGISTER
-========================================================= */
-
-const registerSection = {
-  marginTop: 25,
-  paddingTop: 22,
-  borderTop: "1px solid rgba(255,255,255,0.07)",
-  display: "flex",
-  flexDirection: "column",
-  alignItems: "center",
-  gap: 10,
-};
-
-const registerText = {
-  color: "#777777",
-  fontSize: 11,
-};
-
-const registerButton = {
-  border: "none",
-  background: "transparent",
-  color: "#C9A96E",
-  fontSize: 12,
-  fontWeight: 800,
-  cursor: "pointer",
-  padding: 0,
-};
-
-/* =========================================================
-   FOOTER
-========================================================= */
-
-const footer = {
-  marginTop: 30,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 10,
-};
-
-const footerLine = {
-  width: 30,
-  height: 1,
-  background: "rgba(255,255,255,0.08)",
-};
-
-const footerText = {
-  color: "#555555",
-  fontSize: 7,
-  fontWeight: 800,
-  letterSpacing: "0.16em",
-};
-
-/* =========================================================
-   RESPONSIVE
-========================================================= */
-
-if (typeof document !== "undefined") {
-  const styleId = "nightbite-restaurant-login-responsive";
-
-  if (!document.getElementById(styleId)) {
-    const style = document.createElement("style");
-
-    style.id = styleId;
-
-    style.innerHTML = `
-      @media (max-width: 520px) {
-        .nightbite-restaurant-login-card {
-          padding: 30px 24px 25px !important;
-        }
-      }
-    `;
-
-    document.head.appendChild(style);
-  }
-}
