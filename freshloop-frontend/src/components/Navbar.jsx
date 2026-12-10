@@ -168,7 +168,6 @@ export default function Navbar() {
   const [searchLoading, setSearchLoading] = useState(false);
 
   const [profileOpen, setProfileOpen] = useState(false);
-  const [addressManagerOpen, setAddressManagerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("profile");
   const [focusedField, setFocusedField] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -781,7 +780,6 @@ export default function Navbar() {
                           setIsEditing(false);
                           setMessage("");
                           setError("");
-                          setAddressManagerOpen(true);
                         }}
                       >
                         My Addresses
@@ -806,7 +804,7 @@ export default function Navbar() {
                       </button>
                     </div>
 
-                    {activeTab === "profile" ? (
+                    {activeTab !== "settings" ? (
                       profileLoading ? (
                         <p style={styles.popupHint}>Loading profile...</p>
                       ) : isEditing ? (
@@ -915,6 +913,8 @@ export default function Navbar() {
                             ))}
                           </div>
 
+                          <AddressManager />
+
                           <button
                             type="button"
                             style={styles.editDetailsButton}
@@ -986,14 +986,6 @@ export default function Navbar() {
           )}
         </div>
       </header>
-
-      <AddressManager
-        open={addressManagerOpen}
-        onClose={() => {
-          setAddressManagerOpen(false);
-          setActiveTab("profile");
-        }}
-      />
     </>
   );
 }
