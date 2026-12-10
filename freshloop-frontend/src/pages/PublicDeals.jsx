@@ -1,9 +1,8 @@
-
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 /* ============================================================
-   API
+   API CONFIGURATION
 ============================================================ */
 
 const API_URL = (
@@ -12,45 +11,94 @@ const API_URL = (
 
 /* ============================================================
    FOOD IMAGE MAP
-   We normalize common spelling variations so the image does
-   not depend on one exact spelling from the database.
+   Paths verified against the repository's existing assets.
 ============================================================ */
 
 const FOOD_IMAGES = {
   "vegetable biryani": "/foods/veg-biryani.jpg",
+  "veg biryani": "/foods/veg-biryani.jpg",
   "paneer biryani": "/foods/paneer-biryani.jpg",
   "kaju biryani": "/foods/kaju-biryani.jpg",
-  "raitha": "/foods/raitha.jpg",
-  "paneer curry": "/foods/paneer-curry.jpg",
   "chicken biryani": "/foods/chicken-biryani.jpg",
   "mutton biryani": "/foods/mutton-biryani.jpg",
-  "chicken curry": "/foods/chicken-curry.jpg",
-  "paneer butter masala": "/foods/paneer-butter-masala.jpg",
+  "dum biryani": "/foods/dum-biryani.jpg",
+
   "chitti nayadu chicken biryani":
     "/foods/chitti-nayudu-biryani.jpg",
-  "dum biryani": "/foods/dum-biryani.jpg",
-  "mutton masala curry": "/foods/mutton-masala.jpg",
+
   "chicken leg piece biryani":
     "/foods/leg-piece-biryani.jpg",
+
+  "raitha": "/foods/raitha.jpg",
+  "paneer curry": "/foods/paneer-curry.jpg",
+  "chicken curry": "/foods/chicken-curry.jpg",
+
+  "paneer butter masala":
+    "/foods/paneer-butter-masala.jpg",
+
+  "mutton masala curry": "/foods/mutton-masala.jpg",
   "boti curry": "/foods/boti-curry.jpg",
   "masala gravy": "/foods/masala-gravy.jpg",
 };
 
-const normalizeFoodName = (name) => {
-  return name
+const normalizeFoodName = (name = "") => {
+  return String(name)
     .toLowerCase()
     .trim()
     .replace(/panner/g, "paneer")
     .replace(/biriyani/g, "biryani")
-    .replace(/chiti/g, "chitti");
+    .replace(/chiti/g, "chitti")
+    .replace(/\s+/g, " ");
 };
 
 const getImage = (name) => {
-  const normalizedName = normalizeFoodName(name);
+  return FOOD_IMAGES[normalizeFoodName(name)] || null;
+};
 
-  return (
-    FOOD_IMAGES[normalizedName] ||
-    "/foods/chicken-biryani.jpg"
+/* ============================================================
+   EXPIRY HELPERS
+============================================================ */
+
+const getRemainingTime = (expiresAt) => {
+  if (!expiresAt) {
+    return "Expiry unavailable";
+  }
+
+  const expiryTime = new Date(expiresAt).getTime();
+  const remainingMs = expiryTime - Date.now();
+
+  if (!Number.isFinite(expiryTime)) {
+    return "Expiry unavailable";
+  }
+
+  if (remainingMs <= 0) {
+    return "Expired";
+  }
+
+  const totalMinutes = Math.ceil(remainingMs / 60000);
+
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+
+  if (hours > 0) {
+    return minutes > 0
+      ? `${hours}h ${minutes}m left`
+      : `${hours}h left`;
+  }
+
+  return `${totalMinutes}m left`;
+};
+
+const getMinutesUntilExpiry = (expiresAt) => {
+  if (!expiresAt) return null;
+
+  const expiryTime = new Date(expiresAt).getTime();
+
+  if (!Number.isFinite(expiryTime)) return null;
+
+  return Math.max(
+    0,
+    Math.ceil((expiryTime - Date.now()) / 60000)
   );
 };
 
@@ -67,82 +115,51 @@ export default function PublicDeals() {
   const [marketClosed, setMarketClosed] = useState(false);
 
   /* ==========================================================
-     LOAD REAL MARKETPLACE DATA
+     LOAD MARKETPLACE DATA
   ========================================================== */
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadDeals = async () => {
+    try {
+      setLoading(true);
+      setError("");
+      setMarketClosed(false);
 
-    const loadDeals = async () => {
-      try {
-        setLoading(true);
-        setError("");
-        setMarketClosed(false);
+      const response = await fetch(
+        `${API_URL}/surplus/public`
+      );
 
-        const response = await fetch(
-          `${API_URL}/surplus/public`
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data?.detail || "Failed to load marketplace"
         );
-
-        const data = await response.json();
-
-        if (cancelled) {
-          return;
-        }
-
-        if (!response.ok) {
-          throw new Error(
-            data?.detail || "Failed to load marketplace"
-          );
-        }
-
-        /*
-         * When the marketplace is closed, the backend returns:
-         *
-         * {
-         *   "message": "Marketplace opens at 11 PM"
-         * }
-         */
-
-        if (
-          !Array.isArray(data) &&
-          data?.message
-        ) {
-          setMarketClosed(true);
-          setItems([]);
-          return;
-        }
-
-        if (!Array.isArray(data)) {
-          throw new Error(
-            "Invalid marketplace response"
-          );
-        }
-
-        setItems(data);
-      } catch (err) {
-        console.error(
-          "Failed to load FreshLoop deals:",
-          err
-        );
-
-        if (!cancelled) {
-          setError(
-            err.message ||
-              "Unable to load FreshLoop deals"
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
       }
-    };
 
+      if (!Array.isArray(data) && data?.message) {
+        setMarketClosed(true);
+        setItems([]);
+        return;
+      }
+
+      if (!Array.isArray(data)) {
+        throw new Error("Invalid marketplace response");
+      }
+
+      setItems(data);
+    } catch (err) {
+      console.error("Marketplace loading error:", err);
+
+      setError(
+        err.message || "Unable to load marketplace"
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     loadDeals();
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
   /* ==========================================================
@@ -150,21 +167,31 @@ export default function PublicDeals() {
   ========================================================== */
 
   const addToCart = (item) => {
-    const cart = JSON.parse(
-      localStorage.getItem("cart") || "[]"
-    );
+    let cart = [];
+
+    try {
+      cart = JSON.parse(
+        localStorage.getItem("cart") || "[]"
+      );
+
+      if (!Array.isArray(cart)) {
+        cart = [];
+      }
+    } catch {
+      cart = [];
+    }
 
     const existingIndex = cart.findIndex(
       (cartItem) =>
-        cartItem.surplus_id === item.id
+        Number(cartItem.surplus_id) === Number(item.id)
     );
 
     if (existingIndex !== -1) {
       const existingItem = cart[existingIndex];
 
       if (
-        existingItem.quantity >=
-        item.quantity_available
+        Number(existingItem.quantity) >=
+        Number(item.quantity_available)
       ) {
         alert("No more stock available for this item.");
         return;
@@ -172,7 +199,7 @@ export default function PublicDeals() {
 
       cart[existingIndex] = {
         ...existingItem,
-        quantity: existingItem.quantity + 1,
+        quantity: Number(existingItem.quantity) + 1,
       };
     } else {
       cart.push({
@@ -180,19 +207,30 @@ export default function PublicDeals() {
         restaurant_id: item.restaurant_id,
 
         item: item.item,
-        restaurant: item.restaurant,
 
-        original_price: item.original_price,
-        discount_percentage:
-          item.discount_percentage,
-        discount_price: item.discount_price,
+        restaurant: item.restaurant_name || "Restaurant",
+        restaurant_name: item.restaurant_name || "Restaurant",
+
+        original_price: Number(item.original_price),
+
+        discount_percentage: Number(
+          item.discount_percentage
+        ),
+
+        // Checkout currently expects this property.
+        discount_price: Number(item.discounted_price),
 
         quantity: 1,
-        quantity_available:
-          item.quantity_available,
 
-        expires_in_minutes:
-          item.expires_in_minutes,
+        quantity_available: Number(
+          item.quantity_available
+        ),
+
+        expires_in_minutes: getMinutesUntilExpiry(
+          item.expires_at
+        ),
+
+        expires_at: item.expires_at,
       });
     }
 
@@ -212,9 +250,10 @@ export default function PublicDeals() {
     return (
       <div style={page}>
         <div style={messageCard}>
-          <h2>Loading FreshLoop Deals...</h2>
+          <h2>Loading NightBite Deals...</h2>
+
           <p>
-            Finding today's available surplus food.
+            Finding available surplus food.
           </p>
         </div>
       </div>
@@ -237,7 +276,7 @@ export default function PublicDeals() {
 
           <button
             style={btn}
-            onClick={() => window.location.reload()}
+            onClick={loadDeals}
           >
             Try Again
           </button>
@@ -254,12 +293,12 @@ export default function PublicDeals() {
     return (
       <div style={page}>
         <div style={messageCard}>
-          <h1>🌙 FreshLoop Deals</h1>
+          <h1>🌙 NightBite Deals</h1>
 
           <h2>Marketplace is currently closed</h2>
 
           <p>
-            FreshLoop marketplace opens at 11 PM.
+            Check back later for available surplus food.
           </p>
         </div>
       </div>
@@ -274,12 +313,12 @@ export default function PublicDeals() {
     return (
       <div style={page}>
         <div style={messageCard}>
-          <h1>🌙 FreshLoop Deals</h1>
+          <h1>🌙 NightBite Deals</h1>
 
           <h2>No active deals right now</h2>
 
           <p>
-            Check again later for fresh surplus food.
+            Check again later for available surplus food.
           </p>
         </div>
       </div>
@@ -292,13 +331,12 @@ export default function PublicDeals() {
 
   const restaurants = items.reduce(
     (groups, item) => {
-      const restaurantId =
-        item.restaurant_id;
+      const restaurantId = item.restaurant_id;
 
       if (!groups[restaurantId]) {
         groups[restaurantId] = {
           id: restaurantId,
-          name: item.restaurant,
+          name: item.restaurant_name || "Restaurant",
           items: [],
         };
       }
@@ -311,93 +349,148 @@ export default function PublicDeals() {
   );
 
   /* ==========================================================
-     RENDER
+     RENDER MARKETPLACE
   ========================================================== */
 
   return (
     <div style={page}>
-      <h1>🌙 FreshLoop Deals</h1>
+      <div style={marketHeader}>
+        <h1 style={heading}>
+          NightBite Deals
+        </h1>
 
-      <p style={subtitle}>
-        Fresh surplus food directly from verified
-        restaurants.
-      </p>
+        <p style={subtitle}>
+          Discover freshly prepared surplus food at
+          exclusive discounted prices.
+        </p>
+      </div>
 
-      {Object.values(restaurants).map(
-        (restaurant) => (
-          <div
-            key={restaurant.id}
-            style={restaurantBox}
-          >
-            <h2>
-              🏪 {restaurant.name}
-            </h2>
+      {Object.values(restaurants).map((restaurant) => (
+        <section
+          key={restaurant.id}
+          style={restaurantBox}
+        >
+          <h2 style={restaurantHeading}>
+            {restaurant.name}
+          </h2>
 
-            <div style={grid}>
-              {restaurant.items.map(
-                (item) => (
-                  <div
-                    key={item.id}
-                    style={card}
-                  >
-                    <img
-                      src={getImage(item.item)}
-                      alt={item.item}
-                      style={img}
-                    />
+          <div style={grid}>
+            {restaurant.items.map((item) => {
+              const originalPrice = Number(
+                item.original_price
+              );
 
-                    <h3>{item.item}</h3>
+              const discountedPrice = Number(
+                item.discounted_price
+              );
 
-                    <p>
-                      <span style={old}>
-                        ₹
-                        {item.original_price}
-                      </span>
+              const discountPercentage = Number(
+                item.discount_percentage
+              );
 
-                      <span style={newP}>
-                        {" "}
-                        ₹
-                        {item.discount_price}
-                      </span>
-                    </p>
+              const available = Number(
+                item.quantity_available
+              );
 
-                    <p style={discountText}>
-                      {Math.round(
-                        item.discount_percentage
-                      )}
-                      % OFF
-                    </p>
+              const image = getImage(item.item);
 
-                    <p style={stockText}>
-                      {item.quantity_available}{" "}
-                      available
-                    </p>
+              return (
+                <article
+                  key={item.id}
+                  style={card}
+                >
+                  {/* FOOD IMAGE */}
 
-                    <p style={expiryText}>
-                      Expires in{" "}
-                      {item.expires_in_minutes}{" "}
-                      min
-                    </p>
+                  {image ? (
+                    <>
+                      <img
+                        src={image}
+                        alt={item.item}
+                        style={img}
+                        onError={(event) => {
+                          event.currentTarget.style.display = "none";
 
-                    <button
-                      style={btn}
-                      disabled={
-                        item.quantity_available <=
-                        0
-                      }
-                      onClick={() =>
-                        addToCart(item)
-                      }
-                    >
-                      Add Item
-                    </button>
+                          const placeholder =
+                            event.currentTarget.nextElementSibling;
+
+                          if (placeholder) {
+                            placeholder.style.display = "flex";
+                          }
+                        }}
+                      />
+
+                      <div style={imagePlaceholderHidden}>
+                        <span>🍽️</span>
+                        <small>Image unavailable</small>
+                      </div>
+                    </>
+                  ) : (
+                    <div style={imagePlaceholder}>
+                      <span>🍽️</span>
+                      <small>Image coming soon</small>
+                    </div>
+                  )}
+
+                  {/* FOOD NAME */}
+
+                  <h3 style={foodName}>
+                    {item.item}
+                  </h3>
+
+                  {/* PRICING */}
+
+                  <div style={priceSection}>
+                    <span style={oldPrice}>
+                      ₹{originalPrice.toFixed(2)}
+                    </span>
+
+                    <span style={discountedPriceStyle}>
+                      ₹{discountedPrice.toFixed(2)}
+                    </span>
                   </div>
-                )
-              )}
-            </div>
+
+                  <div style={discountBadge}>
+                    {Math.round(discountPercentage)}% OFF
+                  </div>
+
+                  {/* STOCK */}
+
+                  <p style={stockText}>
+                    {available} portions available
+                  </p>
+
+                  {/* EXPIRY */}
+
+                  <div style={expiryBox}>
+                    <span>⏳</span>
+
+                    <span>
+                      {getRemainingTime(item.expires_at)}
+                    </span>
+                  </div>
+
+                  {/* ADD TO CART */}
+
+                  <button
+                    style={{
+                      ...btn,
+                      opacity: available <= 0 ? 0.5 : 1,
+                      cursor:
+                        available <= 0
+                          ? "not-allowed"
+                          : "pointer",
+                    }}
+                    disabled={available <= 0}
+                    onClick={() => addToCart(item)}
+                  >
+                    Add to Cart
+                  </button>
+                </article>
+              );
+            })}
           </div>
-        )
-      )}
+        </section>
+      ))}
     </div>
   );
 }
@@ -407,88 +500,155 @@ export default function PublicDeals() {
 ============================================================ */
 
 const page = {
-  paddingTop: 130,
-  padding: 60,
   minHeight: "100vh",
+  padding: "110px 45px 60px",
   background: "#0b0b0b",
-  color: "white",
+  color: "#fff",
   boxSizing: "border-box",
+};
+
+const marketHeader = {
+  marginBottom: 40,
+};
+
+const heading = {
+  fontSize: 34,
+  fontWeight: 800,
+  color: "#d8bb77",
+  marginBottom: 10,
 };
 
 const subtitle = {
   color: "#aaa",
-  marginBottom: 35,
+  fontSize: 15,
 };
 
 const restaurantBox = {
-  marginBottom: 40,
+  marginBottom: 45,
+};
+
+const restaurantHeading = {
+  fontSize: 23,
+  color: "#d8bb77",
+  marginBottom: 20,
+  paddingBottom: 12,
+  borderBottom: "1px solid rgba(198,164,90,0.2)",
 };
 
 const grid = {
   display: "grid",
   gridTemplateColumns:
-    "repeat(auto-fill, minmax(220px, 1fr))",
-  gap: 16,
+    "repeat(auto-fill, minmax(235px, 1fr))",
+  gap: 22,
 };
 
 const card = {
-  background: "#1a1a1a",
-  padding: 12,
-  borderRadius: 12,
-  textAlign: "center",
+  background: "linear-gradient(145deg, #1d1d1d, #111)",
+  padding: 15,
+  borderRadius: 17,
+  border: "1px solid rgba(198,164,90,0.15)",
+  textAlign: "left",
+  transition: "transform 0.2s ease, border 0.2s ease",
+  boxSizing: "border-box",
 };
 
 const img = {
   width: "100%",
-  height: 140,
+  height: 155,
   objectFit: "cover",
-  borderRadius: 10,
+  borderRadius: 12,
 };
 
-const old = {
+const imagePlaceholder = {
+  width: "100%",
+  height: 155,
+  borderRadius: 12,
+  background: "linear-gradient(145deg, #292319, #171717)",
+  border: "1px solid rgba(198,164,90,0.18)",
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: 8,
+  color: "#c6a45a",
+  fontSize: 30,
+};
+
+const imagePlaceholderHidden = {
+  ...imagePlaceholder,
+  display: "none",
+};
+
+const foodName = {
+  fontSize: 18,
+  margin: "16px 0 12px",
+  color: "#fff",
+};
+
+const priceSection = {
+  display: "flex",
+  alignItems: "center",
+  gap: 12,
+  marginBottom: 8,
+};
+
+const oldPrice = {
+  color: "#888",
   textDecoration: "line-through",
-  opacity: 0.6,
+  fontSize: 14,
 };
 
-const newP = {
-  color: "#00ff88",
-  fontWeight: "bold",
+const discountedPriceStyle = {
+  color: "#d8bb77",
+  fontSize: 23,
+  fontWeight: 800,
 };
 
-const discountText = {
-  color: "#00ff88",
-  fontWeight: "bold",
-  marginTop: 4,
+const discountBadge = {
+  display: "inline-block",
+  padding: "5px 10px",
+  background: "rgba(198,164,90,0.13)",
+  color: "#d8bb77",
+  border: "1px solid rgba(198,164,90,0.3)",
+  borderRadius: 6,
+  fontSize: 12,
+  fontWeight: 800,
 };
 
 const stockText = {
   color: "#aaa",
   fontSize: 13,
-  marginBottom: 4,
+  marginTop: 15,
+  marginBottom: 10,
 };
 
-const expiryText = {
-  color: "#ffaa00",
+const expiryBox = {
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  color: "#e4b85c",
   fontSize: 13,
-  marginTop: 4,
+  marginBottom: 15,
 };
 
 const btn = {
-  marginTop: 8,
-  padding: 10,
   width: "100%",
-  background: "#00ff88",
+  padding: "12px 15px",
+  background: "linear-gradient(135deg, #d8bb77, #a77e32)",
+  color: "#111",
   border: "none",
-  borderRadius: 8,
-  fontWeight: "bold",
+  borderRadius: 9,
+  fontSize: 14,
+  fontWeight: 800,
   cursor: "pointer",
 };
 
 const messageCard = {
   maxWidth: 500,
-  margin: "0 auto",
-  padding: 30,
-  background: "#111",
+  margin: "50px auto",
+  padding: 35,
+  background: "#151515",
+  border: "1px solid rgba(198,164,90,0.25)",
   borderRadius: 16,
   textAlign: "center",
 };
@@ -497,4 +657,3 @@ const errorText = {
   color: "#ff6666",
   marginBottom: 20,
 };
-
