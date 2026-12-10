@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.services.customer_service import (
     create_customer,
@@ -14,14 +14,11 @@ router = APIRouter(
 )
 
 
-# =========================================================
-# SCHEMAS
-# =========================================================
-
 class CustomerRegister(BaseModel):
-    name: str
-    email: str
-    password: str
+    name: str = Field(min_length=1)
+    email: str = Field(min_length=3)
+    password: str = Field(min_length=6)
+
     user_type: str
 
     student_id: str | None = None
@@ -32,13 +29,9 @@ class CustomerRegister(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: str
-    password: str
+    email: str = Field(min_length=3)
+    password: str = Field(min_length=1)
 
-
-# =========================================================
-# REGISTER CUSTOMER
-# =========================================================
 
 @router.post("/register")
 def register_customer(data: CustomerRegister):
@@ -47,14 +40,14 @@ def register_customer(data: CustomerRegister):
 
     if not customer:
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email already registered",
         )
 
-    # Automatically log the newly registered customer in
-    token = create_access_token(
-        {"sub": customer.id}
-    )
+    token = create_access_token({
+        "sub": str(customer.id),
+        "role": "customer",
+    })
 
     return {
         "message": "Customer registered successfully",
@@ -63,10 +56,6 @@ def register_customer(data: CustomerRegister):
         "token_type": "bearer",
     }
 
-
-# =========================================================
-# LOGIN CUSTOMER
-# =========================================================
 
 @router.post("/login")
 def login_customer(data: LoginRequest):
@@ -82,9 +71,10 @@ def login_customer(data: LoginRequest):
             detail="Invalid email or password",
         )
 
-    token = create_access_token(
-        {"sub": customer.id}
-    )
+    token = create_access_token({
+        "sub": str(customer.id),
+        "role": "customer",
+    })
 
     return {
         "access_token": token,

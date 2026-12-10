@@ -7,6 +7,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    JSON,
 )
 from sqlalchemy.orm import relationship
 
@@ -464,4 +465,58 @@ class Promotion(Base):
     valid_to = Column(
         DateTime,
         nullable=True,
+    )
+
+
+# =========================================================
+# PAYMENT ATTEMPT
+# =========================================================
+
+class PaymentAttempt(Base):
+    __tablename__ = "payment_attempts"
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True,
+    )
+
+    customer_id = Column(
+        Integer,
+        ForeignKey("customers.id"),
+        nullable=False,
+    )
+
+    razorpay_order_id = Column(
+        String,
+        unique=True,
+        nullable=False,
+        index=True,
+    )
+
+    razorpay_payment_id = Column(
+        String,
+        unique=True,
+        nullable=True,
+    )
+
+    amount = Column(
+        Integer,
+        nullable=False,
+    )
+
+    cart_items = Column(
+        JSON,
+        nullable=False,
+    )
+
+    status = Column(
+        String,
+        nullable=False,
+        default="CREATED",
+    )
+
+    created_at = Column(
+        DateTime,
+        default=datetime.utcnow,
     )

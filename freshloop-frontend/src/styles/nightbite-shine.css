@@ -1,0 +1,279 @@
+/* ==========================================
+   NIGHTBITE - PREMIUM GOLD SHINE
+   ========================================== */
+
+:root {
+  --nb-gold: #d6b45f;
+  --nb-light-gold: #f8e4a5;
+  --nb-champagne: #ffe9b0;
+  --nb-black: #050505;
+}
+
+/* MAIN BACKGROUND */
+
+.nightbite-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+
+  background:
+    radial-gradient(
+      ellipse at 75% 30%,
+      rgba(214, 180, 95, 0.13),
+      transparent 40%
+    ),
+    radial-gradient(
+      ellipse at 10% 80%,
+      rgba(214, 180, 95, 0.07),
+      transparent 35%
+    ),
+    #050505;
+}
+
+/* PREMIUM LIGHT REFLECTION */
+
+.nightbite-hero::before {
+  content: "";
+  position: absolute;
+  inset: -50%;
+
+  background: linear-gradient(
+    115deg,
+    transparent 35%,
+    rgba(255, 230, 170, 0.035) 45%,
+    rgba(255, 230, 170, 0.09) 50%,
+    rgba(255, 230, 170, 0.035) 55%,
+    transparent 65%
+  );
+
+  transform: translateX(-60%);
+  animation: nbLightSweep 12s ease-in-out infinite;
+
+  pointer-events: none;
+  z-index: -1;
+}
+
+@keyframes nbLightSweep {
+  0%, 100% {
+    transform: translateX(-60%);
+  }
+
+  50% {
+    transform: translateX(60%);
+  }
+}
+
+/* GOLD TEXT */
+
+.nightbite-hero h1 span {
+  background: linear-gradient(
+    110deg,
+    #a98437 0%,
+    #f5dfa0 25%,
+    #c6a45a 50%,
+    #fff0bc 75%,
+    #a98437 100%
+  );
+
+  background-size: 200% auto;
+
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+
+  animation: nbGoldShimmer 7s linear infinite;
+}
+
+@keyframes nbGoldShimmer {
+  to {
+    background-position: 200% center;
+  }
+}
+
+/* HERO LIGHT */
+
+.nightbite-hero > div:first-child {
+  background: radial-gradient(
+    circle,
+    rgba(255, 215, 130, 0.17),
+    rgba(198, 164, 90, 0.07) 35%,
+    transparent 70%
+  ) !important;
+
+  filter: blur(85px);
+  pointer-events: none;
+}
+
+/* GLASS EFFECT */
+
+.nightbite-location-wrapper,
+.nightbite-search-area {
+  position: relative;
+}
+
+.nightbite-location-wrapper button,
+.nightbite-search-area > button {
+  transition:
+    border-color 0.35s ease,
+    background 0.35s ease,
+    box-shadow 0.35s ease,
+    transform 0.35s ease;
+}
+
+.nightbite-location-wrapper button:hover,
+.nightbite-search-area > button:hover {
+  border-color: rgba(248, 228, 165, 0.75) !important;
+
+  background: rgba(214, 180, 95, 0.09) !important;
+
+  box-shadow:
+    0 0 20px rgba(214, 180, 95, 0.12),
+    inset 0 0 15px rgba(214, 180, 95, 0.05);
+
+  transform: translateY(-2px);
+}
+
+/* EXPLORE BUTTON */
+
+.nightbite-explore button {
+  position: relative;
+  overflow: hidden;
+
+  background: linear-gradient(
+    110deg,
+    #a98437,
+    #e8cb83,
+    #c6a45a
+  ) !important;
+
+  color: #100d07 !important;
+
+  box-shadow:
+    0 5px 25px rgba(198, 164, 90, 0.18),
+    inset 0 1px 1px rgba(255, 255, 255, 0.5);
+
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease;
+}
+
+.nightbite-explore button::before {
+  content: "";
+
+  position: absolute;
+  top: 0;
+  left: -120%;
+
+  width: 70%;
+  height: 100%;
+
+  background: linear-gradient(
+    100deg,
+    transparent,
+    rgba(255, 255, 255, 0.4),
+    transparent
+  );
+
+  transform: skewX(-20deg);
+  transition: left 0.7s ease;
+}
+
+.nightbite-explore button:hover::before {
+  left: 150%;
+}
+
+.nightbite-explore button:hover {
+  transform: translateY(-4px);
+
+  box-shadow:
+    0 10px 35px rgba(198, 164, 90, 0.32),
+    0 0 20px rgba(255, 220, 150, 0.15);
+}
+
+/* FLOATING CARDS */
+
+.nightbite-floating-card {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.09),
+    rgba(198, 164, 90, 0.06)
+  ) !important;
+
+  border: 1px solid rgba(255, 224, 160, 0.25);
+
+  backdrop-filter: blur(18px);
+
+  box-shadow:
+    0 15px 45px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.13);
+
+  transition:
+    border-color 0.3s ease,
+    box-shadow 0.3s ease;
+}
+
+.nightbite-floating-card:hover {
+  border-color: rgba(255, 224, 160, 0.65);
+
+  box-shadow:
+    0 15px 45px rgba(0, 0, 0, 0.55),
+    0 0 30px rgba(214, 180, 95, 0.13);
+}
+
+/* LOGO SHINE */
+
+.nightbite-hero-visual {
+  filter: drop-shadow(
+    0 0 35px rgba(214, 180, 95, 0.13)
+  );
+}
+
+/* LIVE TONIGHT */
+
+.nightbite-ticker-track > div {
+  transition:
+    background 0.3s ease,
+    border-color 0.3s ease,
+    transform 0.3s ease;
+}
+
+.nightbite-ticker-track > div:hover {
+  background: rgba(214, 180, 95, 0.11) !important;
+
+  border-color: rgba(255, 224, 160, 0.65) !important;
+
+  transform: translateY(-3px);
+}
+
+/* VALUE STRIP */
+
+.nightbite-value-strip {
+  border-top: 1px solid rgba(214, 180, 95, 0.12);
+  border-bottom: 1px solid rgba(214, 180, 95, 0.12);
+}
+
+/* ACCESSIBILITY */
+
+@media (prefers-reduced-motion: reduce) {
+  .nightbite-hero::before,
+  .nightbite-hero h1 span {
+    animation: none !important;
+  }
+
+  .nightbite-floating-card,
+  .nightbite-explore button {
+    transition: none !important;
+  }
+}
+
+/* MOBILE */
+
+@media (max-width: 768px) {
+  .nightbite-hero::before {
+    animation-duration: 18s;
+  }
+
+  .nightbite-hero h1 span {
+    animation-duration: 10s;
+  }
+}

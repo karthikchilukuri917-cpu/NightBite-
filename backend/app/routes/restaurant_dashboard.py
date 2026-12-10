@@ -1,13 +1,12 @@
 from datetime import datetime, timedelta
 
 import pytz
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.db.deps import get_db
 from app.db.models import Order, Restaurant, Surplus
-from app.services.jwt_service import decode_access_token
+from app.services.auth_dependency import get_current_restaurant
 
 
 router = APIRouter(
@@ -15,52 +14,7 @@ router = APIRouter(
     tags=["Restaurant Dashboard"],
 )
 
-security = HTTPBearer()
-
 IST = pytz.timezone("Asia/Kolkata")
-
-
-def get_authenticated_restaurant(
-    credentials: HTTPAuthorizationCredentials,
-    db: Session,
-):
-    payload = decode_access_token(credentials.credentials)
-
-    if payload is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token",
-        )
-
-    restaurant_id = payload.get("sub")
-
-    if restaurant_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid restaurant identity",
-        )
-
-    try:
-        restaurant_id = int(restaurant_id)
-    except (TypeError, ValueError):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid restaurant identity",
-        )
-
-    restaurant = (
-        db.query(Restaurant)
-        .filter(Restaurant.id == restaurant_id)
-        .first()
-    )
-
-    if restaurant is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Restaurant not found",
-        )
-
-    return restaurant
 
 
 def get_today_range():
@@ -88,16 +42,9 @@ def get_today_range():
 
 @router.get("/dashboard")
 def restaurant_dashboard(
-    credentials: HTTPAuthorizationCredentials = Depends(
-        security
-    ),
+    restaurant: Restaurant = Depends(get_current_restaurant),
     db: Session = Depends(get_db),
 ):
-    restaurant = get_authenticated_restaurant(
-        credentials,
-        db,
-    )
-
     today_start, tomorrow_start = get_today_range()
 
     active_deals = (

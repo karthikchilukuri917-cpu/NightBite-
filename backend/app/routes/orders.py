@@ -1,19 +1,17 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 import razorpay
 
 from app.core.config import RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET
 from app.db.deps import get_db
-from app.db.models import Order
+from app.db.models import Customer, Order
+from app.services.auth_dependency import get_current_customer
 from app.services.checkout_service import calculate_checkout
-from app.services.jwt_service import decode_access_token
 from app.services.order_service import create_orders, get_customer_orders
 
 
 router = APIRouter(tags=["Orders"])
-security = HTTPBearer()
 
 razorpay_client = razorpay.Client(
     auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)
@@ -61,24 +59,6 @@ def serialize_order(order):
             for item in order.items
         ],
     }
-
-
-def _get_customer_id(token: str) -> int:
-    payload = decode_access_token(token)
-
-    if not payload:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired token",
-        )
-
-    try:
-        return int(payload.get("sub"))
-    except (TypeError, ValueError):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid customer identity",
-        )
 
 
 def _verify_razorpay_payment(
@@ -177,12 +157,12 @@ def _verify_razorpay_payment(
 @router.post("/orders")
 def place_orders(
     data: CreateOrderRequest,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    customer: Customer = Depends(get_current_customer),
     db: Session = Depends(get_db),
 ):
     """Create one order for an authenticated customer's cart."""
 
-    customer_id = _get_customer_id(credentials.credentials)
+    customer_id = customer.id
     payment_method = data.payment_method.strip().upper()
 
     if payment_method not in {"COD", "RAZORPAY"}:
@@ -292,16 +272,14 @@ def place_orders(
 
 @router.get("/orders/my")
 def my_orders(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    customer: Customer = Depends(get_current_customer),
     db: Session = Depends(get_db),
 ):
     """Return orders belonging to the authenticated customer."""
 
-    customer_id = _get_customer_id(credentials.credentials)
-
     orders = get_customer_orders(
         db=db,
-        customer_id=customer_id,
+        customer_id=customer.id,
     )
 
     return [

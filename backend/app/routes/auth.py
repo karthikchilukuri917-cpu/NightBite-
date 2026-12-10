@@ -30,6 +30,7 @@ class LoginRequest(BaseModel):
 
 @router.post("/register")
 def register_restaurant(data: RestaurantRegister):
+
     restaurant = create_restaurant(
         owner_name=data.owner_name,
         restaurant_name=data.restaurant_name,
@@ -46,7 +47,10 @@ def register_restaurant(data: RestaurantRegister):
             detail="Restaurant already exists",
         )
 
-    token = create_access_token({"sub": str(restaurant.id)})
+    token = create_access_token({
+        "sub": str(restaurant.id),
+        "role": "restaurant",
+    })
 
     return {
         "message": "Restaurant registered successfully",
@@ -59,6 +63,7 @@ def register_restaurant(data: RestaurantRegister):
 
 @router.post("/login")
 def login_restaurant(data: LoginRequest):
+
     restaurant = authenticate_restaurant(
         data.email,
         data.password,
@@ -70,7 +75,10 @@ def login_restaurant(data: LoginRequest):
             detail="Invalid credentials",
         )
 
-    token = create_access_token({"sub": str(restaurant.id)})
+    token = create_access_token({
+        "sub": str(restaurant.id),
+        "role": "restaurant",
+    })
 
     return {
         "access_token": token,

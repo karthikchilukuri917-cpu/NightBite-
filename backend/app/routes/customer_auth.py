@@ -59,7 +59,8 @@ def register_customer(
     # Automatically log the customer in.
     token = create_access_token(
         {
-            "sub": customer.id,
+            "sub": str(customer.id),
+            "role": "customer",
         }
     )
 
@@ -93,7 +94,8 @@ def login_customer(
 
     token = create_access_token(
         {
-            "sub": customer.id,
+            "sub": str(customer.id),
+            "role": "customer",
         }
     )
 

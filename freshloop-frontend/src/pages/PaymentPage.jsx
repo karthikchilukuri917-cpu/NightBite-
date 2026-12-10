@@ -206,58 +206,60 @@ function PaymentPage() {
 
   /* ================= CREATE RAZORPAY ORDER ================= */
 
-  const createBackendPaymentOrder =
-    async () => {
-      const response = await fetch(
-        `${API_URL}/payment/create-order`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            items: cart.map((item) => ({
-              surplus_id: Number(
-                item.surplus_id
-              ),
-              quantity: Number(
-                item.quantity
-              ),
-            })),
-          }),
-        }
-      );
+  const createBackendPaymentOrder = async () => {
+    const token = localStorage.getItem("token");
 
-      const data = await response.json();
+    if (!token) {
+      throw new Error("Please login again.");
+    }
 
-      if (!response.ok) {
-        throw new Error(
-          data.detail ||
-            "Unable to create payment order"
-        );
+    const response = await fetch(
+      `${API_URL}/payment/create-order`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          items: cart.map((item) => ({
+            surplus_id: Number(item.surplus_id),
+            quantity: Number(item.quantity),
+          })),
+        }),
       }
+    );
 
-      return data;
-    };
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Unable to create payment order");
+    }
+
+    return data;
+  };
 
   /* ================= VERIFY REAL PAYMENT ================= */
 
-  const verifyPayment = async ({
-    razorpay_order_id,
-    razorpay_payment_id,
-    razorpay_signature,
-  }) => {
+  const verifyPayment = async (paymentData) => {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      throw new Error("Please login again.");
+    }
+
     const response = await fetch(
       `${API_URL}/payment/verify`,
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          razorpay_order_id,
-          razorpay_payment_id,
-          razorpay_signature,
+          razorpay_order_id: paymentData.razorpay_order_id,
+          razorpay_payment_id: paymentData.razorpay_payment_id,
+          razorpay_signature: paymentData.razorpay_signature,
         }),
       }
     );
@@ -335,8 +337,7 @@ function PaymentPage() {
          * Save temporary order information
          * for the tracking page.
          */
-        const order =
-          data.orders?.[0];
+        const order = data.order;
 
         if (!order) {
           throw new Error(
@@ -419,93 +420,32 @@ function PaymentPage() {
         order_id:
           backendOrder.order_id,
 
-        handler: async function (
-          response
-        ) {
+        handler: async function (response) {
           try {
-            setPaymentLoading(true);
-            setError("");
+            const verification = await verifyPayment(response);
 
-            /*
-             * STEP 1:
-             * Verify Razorpay signature.
-             */
-            const verification =
-              await verifyPayment(
-                response
-              );
-
-            if (
-              !verification.verified
-            ) {
-              throw new Error(
-                "Payment could not be verified."
-              );
-            }
-
-            /*
-             * STEP 2:
-             * Create database order.
-             *
-             * The signature is also sent
-             * to /orders, where the backend
-             * independently verifies it.
-             */
-            const orderResponse =
-              await createDatabaseOrder({
-                paymentMethod:
-                  "RAZORPAY",
-
-                razorpayOrderId:
-                  response.razorpay_order_id,
-
-                razorpayPaymentId:
-                  response.razorpay_payment_id,
-
-                razorpaySignature:
-                  response.razorpay_signature,
-              });
-
-            const order =
-              orderResponse.order;
-
-            if (!order) {
-              throw new Error(
-                "Payment was verified but the server returned no order details."
-              );
+            if (!verification.verified) {
+              throw new Error("Payment could not be verified.");
             }
 
             localStorage.setItem(
               "latestOrder",
               JSON.stringify({
-                ...order,
-
-                payment_method:
-                  "RAZORPAY",
-
-                razorpay_order_id:
-                  response.razorpay_order_id,
-
-                razorpay_payment_id:
-                  response.razorpay_payment_id,
+                id: verification.order_id,
+                total_price: verification.total_price,
+                payment_method: "RAZORPAY",
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
               })
             );
 
-            localStorage.removeItem(
-              "cart"
-            );
+            localStorage.removeItem("cart");
 
             navigate("/tracking");
           } catch (err) {
-            console.error(
-              "Payment/order error:",
-              err
-            );
+            console.error("Payment verification error:", err);
 
-            setError(
-              err.message ||
-                "Payment was successful but order creation failed. Please contact support."
-            );
+            setError(err.message || "Payment verification failed.");
 
             setPaymentLoading(false);
           }
