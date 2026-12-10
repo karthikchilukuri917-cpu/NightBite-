@@ -1,212 +1,444 @@
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 export default function CustomerProfile() {
   const navigate = useNavigate();
 
-  // SAFE USER LOAD
-  let user = {};
+  const [profile, setProfile] = useState({
+    name: "",
+    email: "",
+    mobile: "",
+    address: "",
+  });
 
-  try {
-    user = JSON.parse(localStorage.getItem("user") || "{}");
-  } catch {
-    user = {};
-  }
+  const [form, setForm] = useState({
+    name: "",
+    email: "",
+    mobile: "",
+    address: "",
+  });
 
-  const logout = () => {
-    localStorage.removeItem("user");
+  const [editing, setEditing] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    loadProfile();
+  }, []);
+
+  const loadProfile = async () => {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      navigate("/login");
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await fetch(`${API_URL}/customer/profile`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to load profile.");
+      }
+
+      setProfile(data);
+      setForm({
+        name: data.name || "",
+        email: data.email || "",
+        mobile: data.mobile || "",
+        address: data.address || "",
+      });
+
+      localStorage.setItem("user", JSON.stringify({
+        ...JSON.parse(localStorage.getItem("user") || "{}"),
+        name: data.name,
+        email: data.email,
+        mobile: data.mobile,
+        role: "customer",
+      }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleChange = (e) => {
+    setForm({
+      ...form,
+      [e.target.name]: e.target.value,
+    });
+  };
+
+  const handleCancel = () => {
+    setForm({
+      name: profile.name || "",
+      email: profile.email || "",
+      mobile: profile.mobile || "",
+      address: profile.address || "",
+    });
+    setEditing(false);
+    setError("");
+  };
+
+  const handleSave = async () => {
+    const token = localStorage.getItem("token");
+
+    try {
+      setSaving(true);
+      setError("");
+      setSuccess("");
+
+      const response = await fetch(`${API_URL}/customer/profile`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(form),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to update profile.");
+      }
+
+      setProfile(data);
+      setForm({
+        name: data.name || "",
+        email: data.email || "",
+        mobile: data.mobile || "",
+        address: data.address || "",
+      });
+
+      localStorage.setItem("user", JSON.stringify({
+        ...JSON.parse(localStorage.getItem("user") || "{}"),
+        name: data.name,
+        email: data.email,
+        mobile: data.mobile,
+        role: "customer",
+      }));
+
+      setEditing(false);
+      setSuccess("Profile updated successfully.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleLogout = () => {
     localStorage.removeItem("token");
-    navigate("/login");
+    localStorage.removeItem("user");
+    localStorage.removeItem("name");
+    localStorage.removeItem("userType");
+    localStorage.removeItem("cart");
+
+    navigate("/login", { replace: true });
   };
 
-  const styles = {
-    page: {
-      minHeight: "100vh",
-      width: "100%",
-      display: "flex",
-      justifyContent: "center",
-      alignItems: "center",
-      padding: "30px 20px",
-      boxSizing: "border-box",
-      background:
-        "radial-gradient(circle at top, #29200d 0%, #111 40%, #080808 100%)",
-      color: "#fff",
-      fontFamily: "Arial, sans-serif",
-    },
-
-    card: {
-      width: "100%",
-      maxWidth: "460px",
-      padding: "38px",
-      boxSizing: "border-box",
-      borderRadius: "24px",
-      background: "linear-gradient(145deg, #191919, #101010)",
-      border: "1px solid rgba(212, 175, 55, 0.35)",
-      boxShadow: "0 20px 60px rgba(0,0,0,0.6)",
-    },
-
-    logo: {
-      textAlign: "center",
-      color: "#D4AF37",
-      fontSize: "14px",
-      fontWeight: "bold",
-      letterSpacing: "4px",
-      marginBottom: "28px",
-    },
-
-    avatar: {
-      width: "90px",
-      height: "90px",
-      borderRadius: "50%",
-      margin: "0 auto 18px",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      background: "linear-gradient(145deg, #e5c45b, #a77b16)",
-      color: "#111",
-      fontSize: "38px",
-      fontWeight: "bold",
-      boxShadow: "0 0 30px rgba(212,175,55,0.2)",
-    },
-
-    title: {
-      textAlign: "center",
-      fontSize: "28px",
-      margin: "0 0 8px",
-      color: "#fff",
-    },
-
-    subtitle: {
-      textAlign: "center",
-      color: "#999",
-      fontSize: "14px",
-      marginBottom: "32px",
-    },
-
-    info: {
-      display: "flex",
-      flexDirection: "column",
-      gap: "14px",
-      marginBottom: "30px",
-    },
-
-    row: {
-      display: "flex",
-      justifyContent: "space-between",
-      alignItems: "center",
-      gap: "15px",
-      padding: "17px",
-      borderRadius: "12px",
-      background: "#202020",
-      border: "1px solid #333",
-    },
-
-    label: {
-      color: "#999",
-      fontSize: "14px",
-    },
-
-    value: {
-      color: "#D4AF37",
-      fontSize: "14px",
-      fontWeight: "bold",
-      textAlign: "right",
-      overflowWrap: "anywhere",
-    },
-
-    logoutBtn: {
-      width: "100%",
-      padding: "15px",
-      background: "linear-gradient(135deg, #e5c45b, #b58a25)",
-      color: "#111",
-      border: "none",
-      borderRadius: "12px",
-      fontSize: "15px",
-      fontWeight: "bold",
-      cursor: "pointer",
-      transition: "0.3s",
-    },
-
-    backBtn: {
-      width: "100%",
-      marginTop: "13px",
-      padding: "13px",
-      background: "transparent",
-      color: "#D4AF37",
-      border: "1px solid rgba(212,175,55,0.4)",
-      borderRadius: "12px",
-      fontSize: "14px",
-      cursor: "pointer",
-    },
-  };
-
-  const displayName = user.name || "Guest";
+  if (loading) {
+    return <div style={styles.message}>Loading your profile...</div>;
+  }
 
   return (
     <div style={styles.page}>
       <div style={styles.card}>
-        <div style={styles.logo}>NIGHTBITE</div>
+        <div style={styles.brand}>☾ NIGHTBITE</div>
 
         <div style={styles.avatar}>
-          {displayName.charAt(0).toUpperCase()}
+          {(profile.name || "C").charAt(0).toUpperCase()}
         </div>
 
         <h1 style={styles.title}>My Profile</h1>
+        <p style={styles.subtitle}>Your NightBite account information</p>
 
-        <p style={styles.subtitle}>
-          Manage your account information
-        </p>
+        {error && <div style={styles.error}>{error}</div>}
+        {success && <div style={styles.success}>{success}</div>}
 
-        <div style={styles.info}>
-          <Row label="Full Name" value={displayName} styles={styles} />
+        <div style={styles.fields}>
+          <ProfileField
+            label="Full Name"
+            name="name"
+            value={form.name}
+            editing={editing}
+            onChange={handleChange}
+          />
 
-          <Row
+          <ProfileField
             label="Email Address"
-            value={user.email || "-"}
-            styles={styles}
+            name="email"
+            value={form.email}
+            editing={editing}
+            onChange={handleChange}
+            type="email"
           />
 
-          <Row
+          <ProfileField
             label="Mobile Number"
-            value={user.mobile || user.phone || "-"}
-            styles={styles}
+            name="mobile"
+            value={form.mobile}
+            editing={editing}
+            onChange={handleChange}
           />
 
-          <Row
-            label="Account Type"
-            value={user.role || "Customer"}
-            styles={styles}
+          <ProfileField
+            label="Delivery Address"
+            name="address"
+            value={form.address}
+            editing={editing}
+            onChange={handleChange}
+            multiline
           />
         </div>
 
-        <button
-          style={styles.logoutBtn}
-          onClick={logout}
-          onMouseOver={(e) => {
-            e.currentTarget.style.filter = "brightness(1.12)";
-          }}
-          onMouseOut={(e) => {
-            e.currentTarget.style.filter = "brightness(1)";
-          }}
-        >
-          Logout
-        </button>
+        {!editing ? (
+          <button
+            style={styles.primaryButton}
+            onClick={() => {
+              setEditing(true);
+              setSuccess("");
+            }}
+          >
+            Edit Profile
+          </button>
+        ) : (
+          <div style={styles.actions}>
+            <button
+              style={styles.primaryButton}
+              onClick={handleSave}
+              disabled={saving}
+            >
+              {saving ? "Saving..." : "Save Changes"}
+            </button>
+
+            <button
+              style={styles.secondaryButton}
+              onClick={handleCancel}
+              disabled={saving}
+            >
+              Cancel
+            </button>
+          </div>
+        )}
 
         <button
-          style={styles.backBtn}
+          style={styles.secondaryButton}
           onClick={() => navigate("/restaurants")}
         >
           Back to Restaurants
+        </button>
+
+        <button
+          style={styles.logoutButton}
+          onClick={handleLogout}
+        >
+          Logout
         </button>
       </div>
     </div>
   );
 }
 
-function Row({ label, value, styles }) {
+function ProfileField({
+  label,
+  name,
+  value,
+  editing,
+  onChange,
+  type = "text",
+  multiline = false,
+}) {
+  const commonStyle = {
+    ...styles.input,
+    opacity: editing ? 1 : 0.75,
+    cursor: editing ? "text" : "default",
+  };
+
   return (
-    <div style={styles.row}>
-      <span style={styles.label}>{label}</span>
-      <span style={styles.value}>{value}</span>
+    <div style={styles.field}>
+      <label style={styles.label}>{label}</label>
+
+      {multiline ? (
+        <textarea
+          name={name}
+          value={value}
+          onChange={onChange}
+          readOnly={!editing}
+          style={{ ...commonStyle, minHeight: 85, resize: "vertical" }}
+          placeholder={editing ? "Enter your delivery address" : "Not provided"}
+        />
+      ) : (
+        <input
+          name={name}
+          type={type}
+          value={value}
+          onChange={onChange}
+          readOnly={!editing}
+          style={commonStyle}
+          placeholder={editing ? `Enter ${label.toLowerCase()}` : "Not provided"}
+        />
+      )}
     </div>
   );
 }
+
+const styles = {
+  page: {
+    minHeight: "100vh",
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: "100px 20px 40px",
+    boxSizing: "border-box",
+    background: "radial-gradient(circle at top, #29200d, #111 45%, #080808)",
+    color: "#fff",
+    fontFamily: "Arial, sans-serif",
+  },
+  card: {
+    width: "100%",
+    maxWidth: 480,
+    padding: 35,
+    boxSizing: "border-box",
+    borderRadius: 22,
+    background: "linear-gradient(145deg, #191919, #101010)",
+    border: "1px solid rgba(212,175,55,0.35)",
+    boxShadow: "0 20px 60px rgba(0,0,0,0.6)",
+  },
+  brand: {
+    textAlign: "center",
+    color: "#D4AF37",
+    fontSize: 17,
+    fontWeight: 900,
+    letterSpacing: 4,
+    marginBottom: 25,
+  },
+  avatar: {
+    width: 75,
+    height: 75,
+    borderRadius: "50%",
+    margin: "0 auto 15px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    background: "linear-gradient(145deg, #e5c45b, #a77b16)",
+    color: "#111",
+    fontSize: 32,
+    fontWeight: "bold",
+  },
+  title: {
+    textAlign: "center",
+    fontSize: 27,
+    margin: "0 0 8px",
+  },
+  subtitle: {
+    textAlign: "center",
+    color: "#999",
+    fontSize: 13,
+    marginBottom: 28,
+  },
+  fields: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 17,
+    marginBottom: 25,
+  },
+  field: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+  },
+  label: {
+    color: "#D4AF37",
+    fontSize: 11,
+    fontWeight: "bold",
+    letterSpacing: 1,
+  },
+  input: {
+    width: "100%",
+    boxSizing: "border-box",
+    padding: 14,
+    borderRadius: 10,
+    border: "1px solid #393939",
+    background: "#202020",
+    color: "#fff",
+    outline: "none",
+    fontSize: 14,
+    fontFamily: "Arial, sans-serif",
+  },
+  actions: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 10,
+  },
+  primaryButton: {
+    width: "100%",
+    padding: 14,
+    border: "none",
+    borderRadius: 10,
+    background: "linear-gradient(135deg, #e5c45b, #b58a25)",
+    color: "#111",
+    fontWeight: "bold",
+    cursor: "pointer",
+    marginBottom: 10,
+  },
+  secondaryButton: {
+    width: "100%",
+    padding: 13,
+    marginTop: 10,
+    borderRadius: 10,
+    border: "1px solid rgba(212,175,55,0.4)",
+    background: "transparent",
+    color: "#D4AF37",
+    cursor: "pointer",
+  },
+  logoutButton: {
+    width: "100%",
+    padding: 13,
+    marginTop: 10,
+    borderRadius: 10,
+    border: "1px solid rgba(255,80,80,0.3)",
+    background: "rgba(255,60,60,0.07)",
+    color: "#ff8585",
+    cursor: "pointer",
+  },
+  error: {
+    padding: 12,
+    marginBottom: 15,
+    borderRadius: 9,
+    background: "rgba(255,70,70,0.08)",
+    color: "#ff7777",
+    fontSize: 13,
+  },
+  success: {
+    padding: 12,
+    marginBottom: 15,
+    borderRadius: 9,
+    background: "rgba(80,200,120,0.08)",
+    color: "#79d99a",
+    fontSize: 13,
+  },
+  message: {
+    minHeight: "100vh",
+    display: "grid",
+    placeItems: "center",
+    background: "#080808",
+    color: "#D4AF37",
+    fontFamily: "Arial, sans-serif",
+  },
+};

@@ -124,6 +124,16 @@ class Customer(Base):
         nullable=False,
     )
 
+    mobile = Column(
+        String,
+        nullable=True,
+    )
+
+    address = Column(
+        String,
+        nullable=True,
+    )
+
     email = Column(
         String,
         unique=True,
