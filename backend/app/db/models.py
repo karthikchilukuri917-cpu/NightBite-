@@ -196,11 +196,7 @@ class Customer(Base):
 class CustomerAddress(Base):
     __tablename__ = "customer_addresses"
 
-    id = Column(
-        Integer,
-        primary_key=True,
-        index=True,
-    )
+    id = Column(Integer, primary_key=True, index=True)
 
     customer_id = Column(
         Integer,
@@ -209,21 +205,20 @@ class CustomerAddress(Base):
         index=True,
     )
 
-    label = Column(
-        String(50),
-        nullable=False,
-        default="Home",
-    )
-
-    recipient_name = Column(
-        String(150),
-        nullable=False,
-    )
-
-    mobile = Column(
-        String(30),
-        nullable=False,
-    )
+    label = Column(String(50), nullable=False, default="Home")
+    recipient_name = Column(String(150), nullable=False)
+    mobile = Column(String(30), nullable=False)
+    house_number = Column(String(150), nullable=False)
+    street = Column(String(255), nullable=False)
+    landmark = Column(String(255), nullable=True)
+    area = Column(String(150), nullable=False)
+    city = Column(String(100), nullable=False)
+    state = Column(String(100), nullable=False)
+    postal_code = Column(String(15), nullable=False)
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
+    is_default = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
 
     customer = relationship(
         "Customer",

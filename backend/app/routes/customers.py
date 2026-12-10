@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db.deps import get_db
-from app.db.models import Customer
+from app.db.models import Customer, CustomerAddress
 
 from app.services.customer_service import (
     create_customer,
@@ -48,6 +48,38 @@ class CustomerProfileUpdate(BaseModel):
     email: str = Field(min_length=3, max_length=255)
     mobile: str | None = Field(default=None, max_length=30)
     address: str | None = Field(default=None, max_length=500)
+
+
+class CustomerAddressCreate(BaseModel):
+    label: str = Field(default="Home", min_length=1, max_length=50)
+    recipient_name: str = Field(min_length=1, max_length=150)
+    mobile: str = Field(min_length=7, max_length=30)
+    house_number: str = Field(min_length=1, max_length=150)
+    street: str = Field(min_length=1, max_length=255)
+    landmark: str | None = Field(default=None, max_length=255)
+    area: str = Field(min_length=1, max_length=150)
+    city: str = Field(min_length=1, max_length=100)
+    state: str = Field(min_length=1, max_length=100)
+    postal_code: str = Field(min_length=3, max_length=15)
+    latitude: float | None = None
+    longitude: float | None = None
+    is_default: bool = False
+
+
+class CustomerAddressUpdate(BaseModel):
+    label: str | None = Field(default=None, min_length=1, max_length=50)
+    recipient_name: str | None = Field(default=None, min_length=1, max_length=150)
+    mobile: str | None = Field(default=None, min_length=7, max_length=30)
+    house_number: str | None = Field(default=None, min_length=1, max_length=150)
+    street: str | None = Field(default=None, min_length=1, max_length=255)
+    landmark: str | None = Field(default=None, max_length=255)
+    area: str | None = Field(default=None, min_length=1, max_length=150)
+    city: str | None = Field(default=None, min_length=1, max_length=100)
+    state: str | None = Field(default=None, min_length=1, max_length=100)
+    postal_code: str | None = Field(default=None, min_length=3, max_length=15)
+    latitude: float | None = None
+    longitude: float | None = None
+    is_default: bool | None = None
 
 
 # =========================================================
@@ -196,3 +228,216 @@ def update_customer_profile(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to update customer profile.",
         )
+
+
+# =========================================================
+# CUSTOMER ADDRESS BOOK
+# =========================================================
+
+def address_response(address: CustomerAddress):
+    return {
+        "id": address.id,
+        "customer_id": address.customer_id,
+        "label": address.label,
+        "recipient_name": address.recipient_name,
+        "mobile": address.mobile,
+        "house_number": address.house_number,
+        "street": address.street,
+        "landmark": address.landmark,
+        "area": address.area,
+        "city": address.city,
+        "state": address.state,
+        "postal_code": address.postal_code,
+        "latitude": address.latitude,
+        "longitude": address.longitude,
+        "is_default": address.is_default,
+        "created_at": (
+            address.created_at.isoformat()
+            if address.created_at
+            else None
+        ),
+    }
+
+
+def get_owned_address(
+    db: Session,
+    customer_id: int,
+    address_id: int,
+):
+    address = (
+        db.query(CustomerAddress)
+        .filter(
+            CustomerAddress.id == address_id,
+            CustomerAddress.customer_id == customer_id,
+        )
+        .first()
+    )
+
+    if not address:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Address not found.",
+        )
+
+    return address
+
+
+def clear_default_address(
+    db: Session,
+    customer_id: int,
+    except_address_id: int | None = None,
+):
+    query = db.query(CustomerAddress).filter(
+        CustomerAddress.customer_id == customer_id,
+        CustomerAddress.is_default.is_(True),
+    )
+
+    if except_address_id is not None:
+        query = query.filter(CustomerAddress.id != except_address_id)
+
+    query.update(
+        {CustomerAddress.is_default: False},
+        synchronize_session=False,
+    )
+
+
+@router.get("/addresses")
+def list_customer_addresses(
+    customer: Customer = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+):
+    addresses = (
+        db.query(CustomerAddress)
+        .filter(CustomerAddress.customer_id == customer.id)
+        .order_by(
+            CustomerAddress.is_default.desc(),
+            CustomerAddress.created_at.desc(),
+            CustomerAddress.id.desc(),
+        )
+        .all()
+    )
+
+    return [address_response(address) for address in addresses]
+
+
+@router.post(
+    "/addresses",
+    status_code=status.HTTP_201_CREATED,
+)
+def create_customer_address(
+    data: CustomerAddressCreate,
+    customer: Customer = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+):
+    has_addresses = (
+        db.query(CustomerAddress.id)
+        .filter(CustomerAddress.customer_id == customer.id)
+        .first()
+        is not None
+    )
+    make_default = data.is_default or not has_addresses
+
+    if make_default:
+        clear_default_address(db, customer.id)
+
+    address = CustomerAddress(
+        customer_id=customer.id,
+        **data.model_dump(exclude={"is_default"}),
+        is_default=make_default,
+    )
+    db.add(address)
+    db.commit()
+    db.refresh(address)
+
+    return address_response(address)
+
+
+@router.put("/addresses/{address_id}")
+def update_customer_address(
+    address_id: int,
+    data: CustomerAddressUpdate,
+    customer: Customer = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+):
+    address = get_owned_address(db, customer.id, address_id)
+    updates = data.model_dump(exclude_unset=True)
+
+    non_nullable_fields = {
+        "label",
+        "recipient_name",
+        "mobile",
+        "house_number",
+        "street",
+        "area",
+        "city",
+        "state",
+        "postal_code",
+        "is_default",
+    }
+    if any(
+        field in updates and updates[field] is None
+        for field in non_nullable_fields
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Required address fields cannot be null.",
+        )
+
+    if updates.get("is_default") is True:
+        clear_default_address(
+            db,
+            customer.id,
+            except_address_id=address.id,
+        )
+
+    for field, value in updates.items():
+        setattr(address, field, value)
+
+    db.commit()
+    db.refresh(address)
+
+    return address_response(address)
+
+
+@router.delete("/addresses/{address_id}")
+def delete_customer_address(
+    address_id: int,
+    customer: Customer = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+):
+    address = get_owned_address(db, customer.id, address_id)
+    was_default = address.is_default
+    db.delete(address)
+
+    if was_default:
+        replacement = (
+            db.query(CustomerAddress)
+            .filter(CustomerAddress.customer_id == customer.id)
+            .order_by(CustomerAddress.created_at.desc(), CustomerAddress.id.desc())
+            .first()
+        )
+        if replacement:
+            replacement.is_default = True
+
+    db.commit()
+
+    return {"message": "Address deleted successfully."}
+
+
+@router.put("/addresses/{address_id}/default")
+def set_default_customer_address(
+    address_id: int,
+    customer: Customer = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+):
+    address = get_owned_address(db, customer.id, address_id)
+    clear_default_address(
+        db,
+        customer.id,
+        except_address_id=address.id,
+    )
+    address.is_default = True
+    db.commit()
+    db.refresh(address)
+
+    return address_response(address)
