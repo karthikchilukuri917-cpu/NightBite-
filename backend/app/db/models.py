@@ -8,6 +8,7 @@ from sqlalchemy import (
     Integer,
     String,
     JSON,
+    Boolean,
 )
 from sqlalchemy.orm import relationship
 
@@ -179,6 +180,54 @@ class Customer(Base):
     orders = relationship(
         "Order",
         back_populates="customer",
+    )
+
+    addresses = relationship(
+        "CustomerAddress",
+        back_populates="customer",
+        cascade="all, delete-orphan",
+    )
+
+
+# =========================================================
+# CUSTOMER ADDRESSES
+# =========================================================
+
+class CustomerAddress(Base):
+    __tablename__ = "customer_addresses"
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True,
+    )
+
+    customer_id = Column(
+        Integer,
+        ForeignKey("customers.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    label = Column(
+        String(50),
+        nullable=False,
+        default="Home",
+    )
+
+    recipient_name = Column(
+        String(150),
+        nullable=False,
+    )
+
+    mobile = Column(
+        String(30),
+        nullable=False,
+    )
+
+    customer = relationship(
+        "Customer",
+        back_populates="addresses",
     )
 
 
