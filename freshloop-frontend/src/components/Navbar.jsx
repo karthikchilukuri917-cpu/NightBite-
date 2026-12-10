@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import AddressManager from "./AddressManager";
 
 const API_URL = (
   import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
@@ -167,6 +168,7 @@ export default function Navbar() {
   const [searchLoading, setSearchLoading] = useState(false);
 
   const [profileOpen, setProfileOpen] = useState(false);
+  const [addressManagerOpen, setAddressManagerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("profile");
   const [focusedField, setFocusedField] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -770,6 +772,24 @@ export default function Navbar() {
                       <button
                         type="button"
                         style={
+                          activeTab === "addresses"
+                            ? styles.activeTab
+                            : styles.tab
+                        }
+                        onClick={() => {
+                          setActiveTab("addresses");
+                          setIsEditing(false);
+                          setMessage("");
+                          setError("");
+                          setAddressManagerOpen(true);
+                        }}
+                      >
+                        My Addresses
+                      </button>
+
+                      <button
+                        type="button"
+                        style={
                           activeTab === "settings"
                             ? styles.activeTab
                             : styles.tab
@@ -966,6 +986,14 @@ export default function Navbar() {
           )}
         </div>
       </header>
+
+      <AddressManager
+        open={addressManagerOpen}
+        onClose={() => {
+          setAddressManagerOpen(false);
+          setActiveTab("profile");
+        }}
+      />
     </>
   );
 }
@@ -1291,7 +1319,7 @@ const styles = {
 
   tabs: {
     display: "grid",
-    gridTemplateColumns: "1fr 1fr",
+    gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
     gap: 4,
     padding: 4,
     margin: "14px 0",
