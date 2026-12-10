@@ -771,23 +771,6 @@ export default function Navbar() {
                       <button
                         type="button"
                         style={
-                          activeTab === "addresses"
-                            ? styles.activeTab
-                            : styles.tab
-                        }
-                        onClick={() => {
-                          setActiveTab("addresses");
-                          setIsEditing(false);
-                          setMessage("");
-                          setError("");
-                        }}
-                      >
-                        My Addresses
-                      </button>
-
-                      <button
-                        type="button"
-                        style={
                           activeTab === "settings"
                             ? styles.activeTab
                             : styles.tab
@@ -804,7 +787,7 @@ export default function Navbar() {
                       </button>
                     </div>
 
-                    {activeTab !== "settings" ? (
+                    {activeTab === "profile" ? (
                       profileLoading ? (
                         <p style={styles.popupHint}>Loading profile...</p>
                       ) : isEditing ? (
@@ -1311,7 +1294,7 @@ const styles = {
 
   tabs: {
     display: "grid",
-    gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+    gridTemplateColumns: "1fr 1fr",
     gap: 4,
     padding: 4,
     margin: "14px 0",
