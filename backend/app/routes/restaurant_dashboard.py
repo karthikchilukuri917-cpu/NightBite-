@@ -132,7 +132,20 @@ def restaurant_dashboard(
         sum(
             float(order.total_price or 0)
             for order in today_orders
-            if order.status.upper() != "CANCELLED"
+            if (
+                order.status
+                and order.status.upper() != "CANCELLED"
+                and (
+                    (
+                        (order.payment_method or "").upper() == "RAZORPAY"
+                        and bool(order.razorpay_payment_id)
+                    )
+                    or (
+                        (order.payment_method or "").upper() == "COD"
+                        and order.status.upper() == "DELIVERED"
+                    )
+                )
+            )
         ),
         2,
     )
