@@ -307,67 +307,6 @@ export default function Navbar() {
     }, 150);
   };
 
-  const openProfile = async () => {
-    setProfileOpen(true);
-    setActiveTab("profile");
-    setIsEditing(false);
-    setMessage("");
-    setError("");
-
-    const token = getAuthToken();
-
-    if (!token) {
-      setError("Your session is missing. Please sign in again.");
-      setProfileLoading(false);
-      return;
-    }
-
-    setProfileLoading(true);
-
-    try {
-      const response = await fetch(`${API_URL}/customer/profile`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      const data = await readApiResponse(response);
-
-      if (!response.ok) {
-        if (response.status === 401) {
-          throw new Error(
-            "Your session has expired. Please sign out and sign in again."
-          );
-        }
-
-        throw new Error(data.detail || "Unable to load profile.");
-      }
-
-      const profile = {
-        name: data.name || "",
-        email: data.email || "",
-        mobile: data.mobile || "",
-        address: data.address || "",
-      };
-
-      setForm(profile);
-      setSavedForm(profile);
-
-      const updatedUser = {
-        ...readUser(),
-        ...profile,
-        role: data.role || "customer",
-      };
-
-      localStorage.setItem("user", JSON.stringify(updatedUser));
-      setUser(updatedUser);
-    } catch (err) {
-      setError(err.message || "Unable to load profile.");
-    } finally {
-      setProfileLoading(false);
-    }
-  };
-
   const beginProfileEdit = () => {
     setSavedForm({ ...form });
     setIsEditing(true);
@@ -717,11 +656,8 @@ export default function Navbar() {
                       : GOLD_BORDER,
                   }}
                   onClick={() => {
-                    if (profileOpen) {
-                      setProfileOpen(false);
-                    } else {
-                      openProfile();
-                    }
+                    setProfileOpen(false);
+                    navigate("/customer/dashboard");
                   }}
                 >
                   <span style={styles.avatar}>{initial}</span>
