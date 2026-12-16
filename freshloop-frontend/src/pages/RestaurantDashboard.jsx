@@ -784,6 +784,18 @@ export default function RestaurantDashboard() {
                             order.status
                           )}
                         </div>
+
+                        <div style={styles.orderItems}>
+                          {(order.items || []).map((item) => (
+                            <div key={item.id} style={styles.orderItem}>
+                              <span>{item.item_name}</span>
+
+                              <span>
+                                × {item.quantity}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
                       </div>
 
                       <div
@@ -1756,6 +1768,21 @@ const styles = {
     color: "#777777",
     fontSize: "8px",
     letterSpacing: "0.5px",
+  },
+
+  orderItems: {
+    marginTop: "9px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "5px",
+  },
+
+  orderItem: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    color: "#C9A96E",
+    fontSize: "10px",
   },
 
   orderAmount: {

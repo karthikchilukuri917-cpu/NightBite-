@@ -173,6 +173,11 @@ def restaurant_dashboard(
                 {
                     "id": item.id,
                     "surplus_id": item.surplus_id,
+                    "item_name": (
+                        item.surplus.item
+                        if item.surplus
+                        else f"Surplus Item #{item.surplus_id}"
+                    ),
                     "quantity": item.quantity,
                     "unit_price": item.unit_price,
                     "subtotal": item.subtotal,
