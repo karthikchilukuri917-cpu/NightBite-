@@ -5,7 +5,7 @@ import razorpay
 
 from app.core.config import RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET
 from app.db.deps import get_db
-from app.db.models import Customer, Order
+from app.db.models import Customer, Order, Surplus
 from app.services.auth_dependency import get_current_customer
 from app.services.checkout_service import calculate_checkout
 from app.services.order_service import create_orders, get_customer_orders
@@ -52,6 +52,11 @@ def serialize_order(order):
                 "id": item.id,
                 "surplus_id": item.surplus_id,
                 "restaurant_id": item.restaurant_id,
+                "item_name": (
+                    item.surplus.item
+                    if item.surplus
+                    else f"Surplus Item #{item.surplus_id}"
+                ),
                 "quantity": item.quantity,
                 "unit_price": item.unit_price,
                 "subtotal": item.subtotal,
@@ -286,3 +291,28 @@ def my_orders(
         serialize_order(order)
         for order in orders
     ]
+
+
+@router.get("/orders/{order_id}")
+def get_order_details(
+    order_id: int,
+    customer: Customer = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+):
+    """Return one order belonging to the authenticated customer."""
+    order = (
+        db.query(Order)
+        .filter(
+            Order.id == order_id,
+            Order.customer_id == customer.id,
+        )
+        .first()
+    )
+
+    if not order:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Order not found.",
+        )
+
+    return serialize_order(order)
