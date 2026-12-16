@@ -940,10 +940,32 @@ export default function CustomerDashboard() {
           display: flex;
           align-items: center;
           gap: 12px;
-          padding: 4px 8px 26px;
+          width: 100%;
+          min-width: 0;
+          box-sizing: border-box;
+          padding: 6px 8px 22px;
           border-bottom: 1px solid rgba(255,255,255,.08);
         }
-        .cd-brand-mark, .cd-avatar {
+        .cd-brand-mark {
+          display: flex;
+          flex: 0 0 42px;
+          align-items: center;
+          justify-content: center;
+          width: 42px;
+          height: 42px;
+          box-sizing: border-box;
+          margin: 0;
+          padding: 0;
+          border: 1px solid rgba(218,187,115,.55);
+          border-radius: 50%;
+          color: #e2c47f;
+          background: rgba(198,164,90,.1);
+          font-size: 19px;
+          font-weight: 800;
+          line-height: 1;
+          text-align: center;
+        }
+        .cd-avatar {
           display: grid;
           flex: 0 0 auto;
           place-items: center;
@@ -955,18 +977,31 @@ export default function CustomerDashboard() {
           background: rgba(198,164,90,.1);
           font-weight: 800;
         }
-        .cd-brand strong, .cd-brand span, .cd-account-summary span {
+        .cd-brand > div {
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          gap: 4px;
+          min-width: 0;
+        }
+        .cd-brand strong,
+        .cd-brand div > span,
+        .cd-account-summary span {
           display: block;
         }
         .cd-brand strong {
+          margin: 0;
           color: #e5c779;
           letter-spacing: 2px;
           font-size: 13px;
+          line-height: 1.2;
+          white-space: nowrap;
         }
         .cd-brand div > span {
-          margin-top: 4px;
+          margin: 0;
           color: #88847a;
-          font-size: 12px;
+          font-size: 11px;
+          line-height: 1.35;
         }
         .cd-nav {
           display: grid;
@@ -1239,7 +1274,6 @@ export default function CustomerDashboard() {
           .cd-page { padding: 96px 16px 36px; }
           .cd-layout { grid-template-columns: 1fr; gap: 16px; }
           .cd-sidebar { min-height: 0; padding: 14px; }
-          .cd-brand { padding-bottom: 14px; }
           .cd-nav {
             display: flex;
             gap: 7px;
