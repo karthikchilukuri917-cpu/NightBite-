@@ -1186,17 +1186,55 @@ export default function CustomerDashboard() {
         }
         .cd-status-delivered { color: #9dc79e; border-color: rgba(105,180,118,.3); background: rgba(105,180,118,.1); }
         .cd-status-cancelled { color: #e5a099; border-color: rgba(211,139,128,.3); background: rgba(211,139,128,.1); }
+        /* Recent Orders: Empty State */
         .cd-empty {
-          display: grid;
-          justify-items: center;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 14px;
+          box-sizing: border-box;
+          width: 100%;
+          min-height: 230px;
           padding: 38px 20px;
           border: 1px dashed rgba(198,164,90,.28);
           border-radius: 16px;
           text-align: center;
         }
-        .cd-empty-mark { color: #d7b967; font-size: 36px; }
-        .cd-empty h3 { margin: 12px 0 4px; }
-        .cd-empty p { max-width: 400px; color: #99958a; font-size: 13px; }
+        .cd-empty-mark {
+          display: block;
+          flex: 0 0 auto;
+          margin: 0;
+          color: #d7b967;
+          font-size: 36px;
+          line-height: 1;
+        }
+        .cd-empty h3 {
+          margin: 0;
+          padding: 0;
+          color: #f4f0e5;
+          font-size: 18px;
+          line-height: 1.4;
+        }
+        .cd-empty p {
+          width: 100%;
+          max-width: 400px;
+          margin: 0;
+          padding: 0;
+          color: #99958a;
+          font-size: 13px;
+          line-height: 1.6;
+          overflow-wrap: anywhere;
+        }
+        .cd-empty .cd-button {
+          display: inline-flex;
+          flex: 0 0 auto;
+          align-items: center;
+          justify-content: center;
+          max-width: 100%;
+          margin: 0;
+          white-space: normal;
+        }
         .cd-alert {
           padding: 13px 15px;
           border: 1px solid;
@@ -1301,6 +1339,8 @@ export default function CustomerDashboard() {
           .cd-order-actions .cd-button { flex: 1 1 auto; }
           .cd-danger-zone { grid-template-columns: 1fr; }
           .cd-panel { padding: 18px; }
+          .cd-empty { min-height: 210px; gap: 12px; padding: 30px 16px; }
+          .cd-empty p { max-width: 32ch; }
         }
       `}</style>
     </div>
