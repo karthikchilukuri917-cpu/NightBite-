@@ -1,6 +1,9 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+const API_URL =
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+
 export default function RestaurantRegister() {
   const navigate = useNavigate();
 
@@ -26,11 +29,16 @@ export default function RestaurantRegister() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    if (form.password.length < 6) {
+      alert("Password must contain at least 6 characters.");
+      return;
+    }
+
     setLoading(true);
 
     try {
       const res = await fetch(
-        `${import.meta.env.VITE_API_URL}/auth/register`,
+        `${API_URL}/auth/register`,
         {
           method: "POST",
           headers: {
@@ -189,7 +197,8 @@ export default function RestaurantRegister() {
               name="password"
               value={form.password}
               onChange={handleChange}
-              placeholder="Create a password"
+              placeholder="Create a password (minimum 6 characters)"
+              minLength={6}
               required
               style={styles.input}
             />

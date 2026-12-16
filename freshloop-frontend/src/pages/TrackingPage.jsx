@@ -1,20 +1,53 @@
 import React, { useEffect, useState } from "react";
 
+const API_URL =
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+
+const POLLING_INTERVAL = 10000;
+
+const STEPS = [
+  "Order Placed",
+  "Order Accepted",
+  "Preparing Food",
+  "Out for Delivery",
+  "Delivered",
+];
+
+const STATUS_STEP = {
+  PLACED: 1,
+  PAID: 1,
+  ACCEPTED: 2,
+  PREPARING: 3,
+  OUT_FOR_DELIVERY: 4,
+  DELIVERED: 5,
+};
+
+function normalizeOrder(storedOrder) {
+  if (!storedOrder) return null;
+
+  if (Array.isArray(storedOrder)) {
+    return storedOrder[0] || null;
+  }
+
+  if (Array.isArray(storedOrder.orders)) {
+    return storedOrder.orders[0] || null;
+  }
+
+  if (storedOrder.order) {
+    return storedOrder.order;
+  }
+
+  return storedOrder;
+}
+
 export default function TrackingPage() {
-  /* ===== DELIVERY STAGES ===== */
-
-  const steps = [
-    "Order Placed",
-    "Preparing Food",
-    "Out for Delivery",
-    "Delivered",
-  ];
-
-  const [currentStep, setCurrentStep] = useState(1);
-
-  /* ===== LOAD ORDER ===== */
-
   const [order, setOrder] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshError, setRefreshError] = useState("");
+
+  /*
+   * LOAD ORDER FROM LOCAL STORAGE
+   */
 
   useEffect(() => {
     try {
@@ -22,43 +55,130 @@ export default function TrackingPage() {
         localStorage.getItem("latestOrder") || "null"
       );
 
-      setOrder(storedOrder);
+      setOrder(normalizeOrder(storedOrder));
     } catch (error) {
-      console.error(
-        "Unable to load latest order:",
-        error
-      );
-
+      console.error("Unable to load latest order:", error);
       setOrder(null);
+    } finally {
+      setLoading(false);
     }
   }, []);
 
-  /* ===== SIMULATED LIVE TRACKING ===== */
+  /*
+   * FETCH ACTUAL ORDER STATUS FROM BACKEND
+   */
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      setCurrentStep((prev) => {
-        if (prev < steps.length) {
-          return prev + 1;
+    const orderId = order?.id;
+    const token = localStorage.getItem("token");
+
+    if (!orderId || !token) return;
+
+    let isMounted = true;
+    let intervalId;
+
+    const fetchOrder = async () => {
+      try {
+        const response = await fetch(
+          `${API_URL}/orders/${orderId}`,
+          {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+
+        if (response.status === 401) {
+          throw new Error(
+            "Your session has expired. Please sign in again."
+          );
         }
 
-        clearInterval(interval);
-        return prev;
-      });
-    }, 5000);
+        if (response.status === 404) {
+          throw new Error("Order not found.");
+        }
 
-    return () => clearInterval(interval);
-  }, []);
+        if (!response.ok) {
+          throw new Error("Unable to refresh order details.");
+        }
 
-  /* ===== NO ORDER ===== */
+        const data = await response.json();
+
+        if (!isMounted) return;
+
+        const updatedOrder = normalizeOrder(data);
+
+        if (!updatedOrder) {
+          throw new Error("Invalid order data received.");
+        }
+
+        setOrder(updatedOrder);
+        setRefreshError("");
+
+        localStorage.setItem(
+          "latestOrder",
+          JSON.stringify(updatedOrder)
+        );
+      } catch (error) {
+        if (!isMounted) return;
+
+        console.error("Order tracking error:", error);
+        setRefreshError(error.message);
+      }
+    };
+
+    // Fetch immediately.
+    fetchOrder();
+
+    const currentStatus = String(
+      order.status || "PLACED"
+    ).toUpperCase();
+
+    // No need to keep polling completed or cancelled orders.
+    if (
+      currentStatus !== "DELIVERED" &&
+      currentStatus !== "CANCELLED"
+    ) {
+      intervalId = setInterval(
+        fetchOrder,
+        POLLING_INTERVAL
+      );
+    }
+
+    return () => {
+      isMounted = false;
+
+      if (intervalId) {
+        clearInterval(intervalId);
+      }
+    };
+  }, [order?.id, order?.status]);
+
+  /*
+   * LOADING STATE
+   */
+
+  if (loading) {
+    return (
+      <div style={page}>
+        <div style={card}>
+          <h1 style={title}>Track Your Order</h1>
+          <p style={emptyText}>Loading order details...</p>
+        </div>
+      </div>
+    );
+  }
+
+  /*
+   * NO ORDER
+   */
 
   if (!order) {
     return (
       <div style={page}>
         <div style={card}>
-          <h1 style={title}>
-            🚚 Track Your Order
-          </h1>
+          <h1 style={title}>Track Your Order</h1>
 
           <p style={emptyText}>
             No recent order found.
@@ -73,481 +193,308 @@ export default function TrackingPage() {
   }
 
   /*
-   * NEW ORDER ARCHITECTURE
-   *
-   * One Order contains multiple OrderItems.
-   *
-   * Normal latestOrder:
-   *
-   * {
-   *   id,
-   *   subtotal,
-   *   tax,
-   *   delivery_fee,
-   *   night_fee,
-   *   total_price,
-   *   payment_method,
-   *   status,
-   *   items: [...]
-   * }
-   *
-   * We also support older localStorage formats.
+   * ORDER DATA
    */
 
-  let currentOrder = order;
+  const currentOrder = order;
 
-  /* Old array format */
-  if (Array.isArray(order)) {
-    currentOrder = order[0] || null;
-  }
-
-  /* Old { orders: [...] } format */
-  else if (
-    Array.isArray(order.orders)
-  ) {
-    currentOrder =
-      order.orders[0] || null;
-  }
-
-  /* API wrapper format */
-  else if (order.order) {
-    currentOrder = order.order;
-  }
-
-  if (!currentOrder) {
-    return (
-      <div style={page}>
-        <div style={card}>
-          <h1 style={title}>
-            🚚 Track Your Order
-          </h1>
-
-          <p style={emptyText}>
-            Order details unavailable.
-          </p>
-
-          <p style={emptySubText}>
-            Please open My Orders and select
-            an order to track.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  /* ===== ORDER ITEMS ===== */
-
-  const items = Array.isArray(
-    currentOrder.items
-  )
+  const items = Array.isArray(currentOrder.items)
     ? currentOrder.items
     : [];
 
-  /* ===== PAYMENT ===== */
+  const status = String(
+    currentOrder.status || "PLACED"
+  ).toUpperCase();
 
-  const paymentMethod =
-    currentOrder.payment_method ||
-    "COD";
+  const isCancelled = status === "CANCELLED";
+  const isDelivered = status === "DELIVERED";
 
-  const isCod =
-    paymentMethod === "COD";
-
-  const paymentLabel = isCod
-    ? "Cash on Delivery"
-    : "Online Payment";
-
-  /* ===== ORDER TOTALS ===== */
+  const currentStep = STATUS_STEP[status] || 0;
 
   /*
-   * These values come from the backend
-   * Order itself.
-   *
-   * DO NOT calculate these again from
-   * individual OrderItems.
+   * PAYMENT
    */
 
-  const subtotal = Number(
-    currentOrder.subtotal ?? 0
+  const paymentMethod = String(
+    currentOrder.payment_method || "COD"
+  ).toUpperCase();
+
+  const isCod = paymentMethod === "COD";
+
+  /*
+   * ORDER TOTALS
+   */
+
+  const subtotal = Number(currentOrder.subtotal ?? 0);
+  const tax = Number(currentOrder.tax ?? 0);
+  const deliveryFee = Number(currentOrder.delivery_fee ?? 0);
+  const nightFee = Number(currentOrder.night_fee ?? 0);
+  const total = Number(currentOrder.total_price ?? 0);
+
+  /*
+   * ITEM COUNT
+   */
+
+  const totalQuantity = items.reduce(
+    (sum, item) => sum + Number(item.quantity || 0),
+    0
   );
 
-  const tax = Number(
-    currentOrder.tax ?? 0
-  );
-
-  const deliveryFee = Number(
-    currentOrder.delivery_fee ?? 0
-  );
-
-  const nightFee = Number(
-    currentOrder.night_fee ?? 0
-  );
-
-  const total = Number(
-    currentOrder.total_price ?? 0
-  );
-
-  /* ===== ITEM COUNT ===== */
-
-  const totalQuantity =
-    items.reduce(
-      (sum, item) =>
-        sum +
-        Number(item.quantity || 0),
-      0
-    );
-
-  /* ===== ORDER STATUS ===== */
-
-  const status =
-    currentOrder.status ||
-    "PLACED";
+  /*
+   * RENDER
+   */
 
   return (
     <div style={page}>
       <div style={card}>
 
-        {/* ===== TITLE ===== */}
+        {/* TITLE */}
 
         <h1 style={title}>
-          🚚 Track Your Order
+          Track Your Order
         </h1>
 
         <p style={eta}>
-          Arriving in ~25 mins
+          {isDelivered
+            ? "Your order has been delivered."
+            : isCancelled
+              ? "This order has been cancelled."
+              : "Your order status updates automatically."}
         </p>
 
-        {/* ===== ORDER ID ===== */}
+        {/* ORDER ID */}
 
-        {currentOrder.id && (
-          <p style={orderId}>
-            Order #{currentOrder.id}
-          </p>
-        )}
+        <p style={orderId}>
+          Order #{currentOrder.id}
+        </p>
 
-        {/* ===== STATUS ===== */}
+        {/* STATUS BADGE */}
 
         <div style={statusContainer}>
           <span
             style={{
               ...statusBadge,
-              background:
-                getStatusBackground(
-                  status
-                ),
-              color:
-                getStatusColor(
-                  status
-                ),
+              background: getStatusBackground(status),
+              color: getStatusColor(status),
             }}
           >
             {formatStatus(status)}
           </span>
         </div>
 
-        {/* ===== PROGRESS BAR ===== */}
+        {/* REFRESH ERROR */}
 
-        <div
-          style={progressWrapper}
-        >
-          <div
-            style={{
-              ...progressFill,
-              width: `${
-                (currentStep /
-                  steps.length) *
-                100
-              }%`,
-            }}
-          />
-        </div>
+        {refreshError && (
+          <p role="alert" style={errorText}>
+            {refreshError}
+          </p>
+        )}
 
-        {/* ===== STEPS ===== */}
+        {/* CANCELLED MESSAGE */}
 
-        <div style={stepsWrap}>
-          {steps.map(
-            (step, index) => {
-              const active =
-                index + 1 <=
-                currentStep;
+        {isCancelled && (
+          <div style={cancelledBox}>
+            <strong>Order Cancelled</strong>
+            <p>
+              This order will not proceed to delivery.
+            </p>
+          </div>
+        )}
 
-              return (
-                <div
-                  key={step}
-                  style={stepItem}
-                >
-                  <div
-                    style={{
-                      ...circle,
-                      background:
-                        active
-                          ? "#00ff88"
+        {/* DELIVERY PROGRESS */}
+
+        {!isCancelled && (
+          <>
+            <div style={progressWrapper}>
+              <div
+                style={{
+                  ...progressFill,
+                  width: `${
+                    (currentStep / STEPS.length) * 100
+                  }%`,
+                }}
+              />
+            </div>
+
+            {/* DELIVERY STEPS */}
+
+            <div style={stepsWrap}>
+              {STEPS.map((step, index) => {
+                const stepNumber = index + 1;
+                const active = stepNumber <= currentStep;
+
+                return (
+                  <div key={step} style={stepItem}>
+                    <div
+                      style={{
+                        ...circle,
+                        background: active
+                          ? "#c6a45a"
                           : "#2a2a2a",
-                    }}
-                  >
-                    {active
-                      ? "✓"
-                      : index + 1}
-                  </div>
+                      }}
+                    >
+                      {active ? "✓" : stepNumber}
+                    </div>
 
-                  <p
-                    style={{
-                      ...stepText,
-                      color:
-                        active
-                          ? "#00ff88"
+                    <p
+                      style={{
+                        ...stepText,
+                        color: active
+                          ? "#c6a45a"
                           : "#aaa",
-                    }}
-                  >
-                    {step}
-                  </p>
-                </div>
-              );
-            }
-          )}
-        </div>
+                      }}
+                    >
+                      {step}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
 
-        {/* ===== ORDER SUMMARY ===== */}
+        {/* ORDER SUMMARY */}
 
         <div style={summary}>
-          <h2>
-            🧾 Order Summary
-          </h2>
+          <h2>Order Summary</h2>
 
-          {/* ===== ITEMS ===== */}
+          {/* FOOD ITEMS */}
 
           {items.length > 0 ? (
             <div style={itemsList}>
-              {items.map(
-                (item, index) => {
-                  const quantity =
-                    Number(
-                      item.quantity ||
-                        0
-                    );
+              {items.map((item, index) => {
+                const quantity = Number(item.quantity || 0);
+                const unitPrice = Number(item.unit_price || 0);
 
-                  const unitPrice =
-                    Number(
-                      item.unit_price ||
-                        0
-                    );
+                const itemSubtotal = Number(
+                  item.subtotal ?? unitPrice * quantity
+                );
 
-                  const itemSubtotal =
-                    Number(
-                      item.subtotal ??
-                        unitPrice *
-                          quantity
-                    );
+                const itemName =
+                  item.item_name ||
+                  item.item ||
+                  item.surplus?.item ||
+                  `Surplus Item #${item.surplus_id}`;
 
-                  return (
-                    <div
-                      key={
-                        item.id ||
-                        `${currentOrder.id}-${item.surplus_id}-${index}`
-                      }
-                      style={itemRow}
-                    >
-                      <div
-                        style={
-                          itemInfo
-                        }
-                      >
-                        <strong>
-                          Surplus Item #
-                          {
-                            item.surplus_id
-                          }
-                        </strong>
+                return (
+                  <div
+                    key={
+                      item.id ||
+                      `${currentOrder.id}-${item.surplus_id}-${index}`
+                    }
+                    style={itemRow}
+                  >
+                    <div style={itemInfo}>
+                      <strong>{itemName}</strong>
 
-                        <p
-                          style={
-                            quantityText
-                          }
-                        >
-                          ₹
-                          {unitPrice.toFixed(
-                            2
-                          )}{" "}
-                          ×{" "}
-                          {quantity}
-                        </p>
-                      </div>
-
-                      <strong>
-                        ₹
-                        {itemSubtotal.toFixed(
-                          2
-                        )}
-                      </strong>
+                      <p style={quantityText}>
+                        ₹{unitPrice.toFixed(2)} × {quantity}
+                      </p>
                     </div>
-                  );
-                }
-              )}
+
+                    <strong>
+                      ₹{itemSubtotal.toFixed(2)}
+                    </strong>
+                  </div>
+                );
+              })}
             </div>
           ) : (
-            <p
-              style={
-                emptySubText
-              }
-            >
-              Order item details
-              unavailable.
+            <p style={emptySubText}>
+              Order item details unavailable.
             </p>
           )}
 
-          <hr
-            style={{
-              opacity: 0.3,
-              margin: "18px 0",
-            }}
-          />
+          <hr style={divider} />
 
-          {/* ===== ITEM COUNT ===== */}
+          {/* ITEM COUNT */}
 
           <div style={billRow}>
-            <span>
-              Items
-            </span>
+            <span>Items</span>
 
             <span>
-              {items.length}{" "}
-              {items.length === 1
-                ? "item"
-                : "items"}{" "}
-              ·{" "}
+              {items.length} {items.length === 1 ? "item" : "items"}
+              {" · "}
               {totalQuantity}{" "}
-              {totalQuantity === 1
-                ? "quantity"
-                : "quantities"}
+              {totalQuantity === 1 ? "quantity" : "quantities"}
             </span>
           </div>
 
-          {/* ===== SUBTOTAL ===== */}
+          {/* SUBTOTAL */}
 
           <div style={billRow}>
-            <span>
-              Subtotal
-            </span>
-
-            <span>
-              ₹
-              {subtotal.toFixed(
-                2
-              )}
-            </span>
+            <span>Subtotal</span>
+            <span>₹{subtotal.toFixed(2)}</span>
           </div>
 
-          {/* ===== TAX ===== */}
+          {/* TAX */}
 
           <div style={billRow}>
-            <span>
-              Tax
-            </span>
-
-            <span>
-              ₹
-              {tax.toFixed(2)}
-            </span>
+            <span>Tax</span>
+            <span>₹{tax.toFixed(2)}</span>
           </div>
 
-          {/* ===== DELIVERY ===== */}
+          {/* DELIVERY */}
 
           <div style={billRow}>
-            <span>
-              Delivery Fee
-            </span>
-
-            <span>
-              ₹
-              {deliveryFee.toFixed(
-                2
-              )}
-            </span>
+            <span>Delivery Fee</span>
+            <span>₹{deliveryFee.toFixed(2)}</span>
           </div>
 
-          {/* ===== NIGHT FEE ===== */}
+          {/* NIGHT FEE */}
 
           <div style={billRow}>
-            <span>
-              Night Fee
-            </span>
-
-            <span>
-              ₹
-              {nightFee.toFixed(
-                2
-              )}
-            </span>
+            <span>Night Fee</span>
+            <span>₹{nightFee.toFixed(2)}</span>
           </div>
 
-          <hr
-            style={{
-              opacity: 0.3,
-              margin: "18px 0",
-            }}
-          />
+          <hr style={divider} />
 
-          {/* ===== PAYMENT METHOD ===== */}
+          {/* PAYMENT METHOD */}
 
-          <div
-            style={paymentRow}
-          >
-            <span>
-              Payment
-            </span>
+          <div style={paymentRow}>
+            <span>Payment</span>
 
             <strong>
               {isCod
-                ? "💵 Cash on Delivery"
-                : "💳 Online Payment"}
+                ? "Cash on Delivery"
+                : "Online Payment"}
             </strong>
           </div>
 
-          {/* ===== TOTAL ===== */}
+          {/* TOTAL */}
 
-          <div
-            style={{
-              ...totalRow,
-              marginTop: 14,
-            }}
-          >
-            <strong>
-              Total
-            </strong>
+          <div style={totalRow}>
+            <strong>Total</strong>
 
             <strong>
               {isCod
-                ? `₹${total.toFixed(
-                    2
-                  )} on Delivery`
-                : `₹${total.toFixed(
-                    2
-                  )}`}
+                ? `₹${total.toFixed(2)} on Delivery`
+                : `₹${total.toFixed(2)}`}
             </strong>
           </div>
         </div>
 
-        {/* ===== VIEW MY ORDERS ===== */}
+        {/* VIEW ORDERS */}
 
         <button
+          type="button"
           style={ordersButton}
           onClick={() => {
-            window.location.href =
-              "/orders";
+            window.location.href = "/orders";
           }}
         >
-          📦 View My Orders
+          View My Orders
         </button>
-
-        {/* ===== HELP ===== */}
 
         <p style={help}>
           Need Help?
         </p>
+
       </div>
     </div>
   );
 }
-
 
 /* =========================================================
    HELPERS
@@ -557,59 +504,52 @@ function formatStatus(status) {
   return String(status)
     .replaceAll("_", " ")
     .toLowerCase()
-    .replace(
-      /\b\w/g,
-      (char) =>
-        char.toUpperCase()
-    );
+    .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
 function getStatusColor(status) {
   switch (status) {
     case "DELIVERED":
-      return "#00ff88";
+      return "#c6a45a";
 
     case "CANCELLED":
       return "#ff5555";
 
     case "OUT_FOR_DELIVERY":
-      return "#00d9ff";
+      return "#5bb8d5";
 
     case "PREPARING":
-      return "#ffd166";
+      return "#e4bd70";
 
     case "ACCEPTED":
-      return "#00d9ff";
+      return "#c6a45a";
 
     default:
-      return "#00ff88";
+      return "#c6a45a";
   }
 }
 
-function getStatusBackground(
-  status
-) {
+function getStatusBackground(status) {
   switch (status) {
     case "DELIVERED":
-      return "rgba(0,255,136,0.12)";
+      return "rgba(198,164,90,0.15)";
 
     case "CANCELLED":
       return "rgba(255,85,85,0.12)";
 
     case "OUT_FOR_DELIVERY":
-      return "rgba(0,217,255,0.12)";
+      return "rgba(91,184,213,0.12)";
 
     case "PREPARING":
-      return "rgba(255,209,102,0.12)";
+      return "rgba(228,189,112,0.12)";
 
     case "ACCEPTED":
-      return "rgba(0,217,255,0.12)";
+      return "rgba(198,164,90,0.15)";
 
     default:
-      return "rgba(0,255,136,0.12)";
+      return "rgba(198,164,90,0.12)";
   }
 }
-
 
 /* =========================================================
    STYLES
@@ -617,12 +557,13 @@ function getStatusBackground(
 
 const page = {
   paddingTop: 120,
+  paddingBottom: 50,
   minHeight: "100vh",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
   background:
-    "radial-gradient(circle at center, #04130f 0%, #010201 70%)",
+    "radial-gradient(circle at center, #17140d 0%, #010101 70%)",
   color: "white",
 };
 
@@ -631,14 +572,11 @@ const card = {
   maxWidth: "90%",
   padding: 40,
   borderRadius: 22,
-  background:
-    "rgba(0,0,0,0.9)",
-  backdropFilter:
-    "blur(16px)",
+  background: "rgba(0,0,0,0.92)",
+  backdropFilter: "blur(16px)",
   boxShadow:
-    "0 0 45px rgba(0,255,136,0.35), 0 25px 80px rgba(0,0,0,0.9)",
-  border:
-    "1px solid rgba(0,255,136,0.35)",
+    "0 0 35px rgba(198,164,90,0.12), 0 25px 80px rgba(0,0,0,0.9)",
+  border: "1px solid rgba(198,164,90,0.3)",
 };
 
 const title = {
@@ -654,7 +592,7 @@ const eta = {
 
 const orderId = {
   textAlign: "center",
-  color: "#00ff88",
+  color: "#c6a45a",
   fontSize: 14,
   marginBottom: 12,
 };
@@ -682,39 +620,37 @@ const progressWrapper = {
 
 const progressFill = {
   height: "100%",
-  background:
-    "linear-gradient(90deg,#00ff88,#00cc66)",
-  transition:
-    "width 0.5s",
+  background: "linear-gradient(90deg, #c6a45a, #e4bd70)",
+  transition: "width 0.5s ease",
 };
 
 const stepsWrap = {
   display: "flex",
-  justifyContent:
-    "space-between",
+  justifyContent: "space-between",
+  gap: 5,
   marginBottom: 30,
 };
 
 const stepItem = {
   textAlign: "center",
-  width: "25%",
+  width: "20%",
 };
 
 const circle = {
-  width: 40,
-  height: 40,
+  width: 36,
+  height: 36,
   borderRadius: "50%",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  margin:
-    "0 auto 8px",
+  margin: "0 auto 8px",
   fontWeight: "bold",
   color: "black",
 };
 
 const stepText = {
-  fontSize: 13,
+  fontSize: 11,
+  lineHeight: 1.4,
 };
 
 const summary = {
@@ -732,8 +668,7 @@ const itemsList = {
 
 const itemRow = {
   display: "flex",
-  justifyContent:
-    "space-between",
+  justifyContent: "space-between",
   alignItems: "center",
   gap: 15,
 };
@@ -752,8 +687,7 @@ const quantityText = {
 
 const billRow = {
   display: "flex",
-  justifyContent:
-    "space-between",
+  justifyContent: "space-between",
   alignItems: "center",
   gap: 15,
   marginBottom: 10,
@@ -763,18 +697,22 @@ const billRow = {
 
 const paymentRow = {
   display: "flex",
-  justifyContent:
-    "space-between",
+  justifyContent: "space-between",
   alignItems: "center",
   marginBottom: 10,
 };
 
 const totalRow = {
   display: "flex",
-  justifyContent:
-    "space-between",
+  justifyContent: "space-between",
   alignItems: "center",
   fontSize: 18,
+  marginTop: 14,
+};
+
+const divider = {
+  opacity: 0.3,
+  margin: "18px 0",
 };
 
 const emptyText = {
@@ -788,16 +726,31 @@ const emptySubText = {
   opacity: 0.6,
 };
 
+const errorText = {
+  textAlign: "center",
+  color: "#ff7777",
+  fontSize: 13,
+  marginBottom: 15,
+};
+
+const cancelledBox = {
+  padding: 18,
+  borderRadius: 12,
+  background: "rgba(255,85,85,0.1)",
+  border: "1px solid rgba(255,85,85,0.3)",
+  color: "#ff7777",
+  textAlign: "center",
+  marginBottom: 25,
+};
+
 const ordersButton = {
   width: "100%",
   marginTop: 20,
   padding: 12,
-  border:
-    "1px solid rgba(0,255,136,0.35)",
+  border: "1px solid rgba(198,164,90,0.4)",
   borderRadius: 10,
-  background:
-    "rgba(0,255,136,0.08)",
-  color: "#00ff88",
+  background: "rgba(198,164,90,0.08)",
+  color: "#c6a45a",
   fontWeight: "bold",
   cursor: "pointer",
 };
