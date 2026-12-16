@@ -46,6 +46,44 @@ def get_today_range():
     return start_utc, end_utc
 
 
+def serialize_deal(deal: Surplus, now_utc: datetime) -> dict | None:
+    """Serialize a surplus listing using its actual stored expiry timestamp."""
+    expires_at = deal.expires_at
+
+    # Support older records that may not have expires_at populated.
+    if expires_at is None:
+        start_time = deal.listed_at or deal.created_at
+
+        if start_time is None or not deal.expires_in_minutes:
+            return None
+
+        expires_at = start_time + timedelta(
+            minutes=deal.expires_in_minutes
+        )
+
+    remaining_seconds = max(
+        int((expires_at - now_utc).total_seconds()),
+        0,
+    )
+
+    return {
+        "id": deal.id,
+        "item": deal.item,
+        "original_price": float(deal.original_price or 0),
+        "discount_percentage": float(deal.discount_percentage or 0),
+        "discount_price": float(deal.discount_price or 0),
+        "quantity_available": deal.quantity_available,
+        "expires_in_minutes": deal.expires_in_minutes,
+        "expires_at": expires_at.isoformat() + "Z",
+        "remaining_seconds": remaining_seconds,
+        "created_at": (
+            deal.created_at.isoformat() + "Z"
+            if deal.created_at
+            else None
+        ),
+    }
+
+
 @router.get("/dashboard")
 def restaurant_dashboard(
     restaurant: Restaurant = Depends(get_current_restaurant),
@@ -53,16 +91,23 @@ def restaurant_dashboard(
 ):
     today_start, tomorrow_start = get_today_range()
 
-    active_deals = (
+    now_utc = datetime.utcnow()
+    raw_deals = (
         db.query(Surplus)
         .filter(
             Surplus.restaurant_id == restaurant.id,
             Surplus.quantity_available > 0,
-            Surplus.expires_in_minutes > 0,
         )
         .order_by(Surplus.created_at.desc())
         .all()
     )
+
+    deals = []
+    for deal in raw_deals:
+        serialized = serialize_deal(deal, now_utc)
+
+        if serialized and serialized["remaining_seconds"] > 0:
+            deals.append(serialized)
 
     today_orders = (
         db.query(Order)
@@ -98,20 +143,6 @@ def restaurant_dashboard(
         if order.status.upper() != "CANCELLED"
         for item in order.items
     )
-
-    deals = [
-        {
-            "id": deal.id,
-            "item": deal.item,
-            "original_price": deal.original_price,
-            "discount_percentage": deal.discount_percentage,
-            "discount_price": deal.discount_price,
-            "quantity_available": deal.quantity_available,
-            "expires_in_minutes": deal.expires_in_minutes,
-            "created_at": deal.created_at,
-        }
-        for deal in active_deals
-    ]
 
     orders = [
         {
@@ -155,7 +186,7 @@ def restaurant_dashboard(
             "serving_model": restaurant.serving_model,
         },
         "stats": {
-            "active_deals": len(active_deals),
+            "active_deals": len(deals),
             "today_orders": len(today_orders),
             "pending_orders": len(pending_orders),
             "today_earnings": today_earnings,
