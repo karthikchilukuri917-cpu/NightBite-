@@ -14,6 +14,9 @@ export default function RestaurantDashboard() {
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [updatingOrderId, setUpdatingOrderId] = useState(null);
+  const [orderActionError, setOrderActionError] = useState("");
+  const [orderActionSuccess, setOrderActionSuccess] = useState("");
 
   const [showCreateDeal, setShowCreateDeal] = useState(false);
   const [creatingDeal, setCreatingDeal] = useState(false);
@@ -112,6 +115,51 @@ export default function RestaurantDashboard() {
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const updateOrderStatus = async (orderId, newStatus) => {
+    if (!token) {
+      navigate("/restaurant/login", { replace: true });
+      return;
+    }
+
+    setUpdatingOrderId(orderId);
+    setOrderActionError("");
+    setOrderActionSuccess("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/restaurant/orders/${orderId}/status`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            status: newStatus,
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to update order.");
+      }
+
+      await loadDashboard();
+
+      setOrderActionSuccess(
+        `Order #${orderId} updated to ${newStatus.replaceAll("_", " ")}.`
+      );
+    } catch (err) {
+      setOrderActionError(
+        err.message || "Unable to update order status."
+      );
+    } finally {
+      setUpdatingOrderId(null);
     }
   };
 
@@ -654,6 +702,18 @@ export default function RestaurantDashboard() {
           {/* ORDERS */}
 
           <div style={styles.panel}>
+            {orderActionError && (
+              <p role="alert" style={{ color: "#ff7777" }}>
+                {orderActionError}
+              </p>
+            )}
+
+            {orderActionSuccess && (
+              <p role="status" style={{ color: "#d7b967" }}>
+                {orderActionSuccess}
+              </p>
+            )}
+
             <div style={styles.panelHeader}>
               <div>
                 <h3 style={styles.panelTitle}>
@@ -733,6 +793,97 @@ export default function RestaurantDashboard() {
                       >
                         {formatCurrency(
                           order.total_price
+                        )}
+                      </div>
+
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: 8,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        {order.status === "PLACED" ||
+                        order.status === "PAID" ? (
+                          <button
+                            type="button"
+                            style={styles.orderActionButton}
+                            disabled={updatingOrderId === order.id}
+                            onClick={() =>
+                              updateOrderStatus(order.id, "ACCEPTED")
+                            }
+                          >
+                            {updatingOrderId === order.id
+                              ? "Updating..."
+                              : "Accept"}
+                          </button>
+                        ) : null}
+
+                        {order.status === "ACCEPTED" && (
+                          <button
+                            type="button"
+                            style={styles.orderActionButton}
+                            disabled={updatingOrderId === order.id}
+                            onClick={() =>
+                              updateOrderStatus(order.id, "PREPARING")
+                            }
+                          >
+                            {updatingOrderId === order.id
+                              ? "Updating..."
+                              : "Start Preparing"}
+                          </button>
+                        )}
+
+                        {order.status === "PREPARING" && (
+                          <button
+                            type="button"
+                            style={styles.orderActionButton}
+                            disabled={updatingOrderId === order.id}
+                            onClick={() =>
+                              updateOrderStatus(order.id, "OUT_FOR_DELIVERY")
+                            }
+                          >
+                            {updatingOrderId === order.id
+                              ? "Updating..."
+                              : "Dispatch"}
+                          </button>
+                        )}
+
+                        {order.status === "OUT_FOR_DELIVERY" && (
+                          <button
+                            type="button"
+                            style={styles.orderActionButton}
+                            disabled={updatingOrderId === order.id}
+                            onClick={() =>
+                              updateOrderStatus(order.id, "DELIVERED")
+                            }
+                          >
+                            {updatingOrderId === order.id
+                              ? "Updating..."
+                              : "Mark Delivered"}
+                          </button>
+                        )}
+
+                        {[
+                          "PLACED",
+                          "PAID",
+                          "ACCEPTED",
+                          "PREPARING",
+                        ].includes(order.status) && (
+                          <button
+                            type="button"
+                            style={styles.orderCancelButton}
+                            disabled={updatingOrderId === order.id}
+                            onClick={() => {
+                              if (window.confirm(`Cancel order #${order.id}?`)) {
+                                updateOrderStatus(order.id, "CANCELLED");
+                              }
+                            }}
+                          >
+                            {updatingOrderId === order.id
+                              ? "Updating..."
+                              : "Cancel"}
+                          </button>
                         )}
                       </div>
                     </div>
@@ -1611,6 +1762,28 @@ const styles = {
     color: "#C9A96E",
     fontSize: "11px",
     fontWeight: "600",
+  },
+
+  orderActionButton: {
+    border: "1px solid #5B4A2D",
+    borderRadius: "6px",
+    background: "#17130D",
+    color: "#C9A96E",
+    padding: "6px 9px",
+    fontSize: "9px",
+    fontWeight: "600",
+    cursor: "pointer",
+  },
+
+  orderCancelButton: {
+    border: "1px solid #5A3030",
+    borderRadius: "6px",
+    background: "#190F0F",
+    color: "#E4877F",
+    padding: "6px 9px",
+    fontSize: "9px",
+    fontWeight: "600",
+    cursor: "pointer",
   },
 
   /* DEALS */
