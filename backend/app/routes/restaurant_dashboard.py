@@ -1,7 +1,8 @@
 from datetime import datetime, timedelta
 
 import pytz
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.db.deps import get_db
@@ -13,6 +14,11 @@ router = APIRouter(
     prefix="/restaurant",
     tags=["Restaurant Dashboard"],
 )
+
+
+class OrderStatusUpdate(BaseModel):
+    status: str
+
 
 IST = pytz.timezone("Asia/Kolkata")
 
@@ -157,4 +163,65 @@ def restaurant_dashboard(
         },
         "orders": orders,
         "deals": deals,
+    }
+
+
+@router.patch("/orders/{order_id}/status")
+def update_order_status(
+    order_id: int,
+    data: OrderStatusUpdate,
+    restaurant: Restaurant = Depends(get_current_restaurant),
+    db: Session = Depends(get_db),
+):
+    order = (
+        db.query(Order)
+        .filter(
+            Order.id == order_id,
+            Order.restaurant_id == restaurant.id,
+        )
+        .first()
+    )
+
+    if not order:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found.",
+        )
+
+    current_status = (order.status or "").upper()
+    new_status = data.status.strip().upper()
+    allowed_transitions = {
+        "PLACED": {"ACCEPTED", "CANCELLED"},
+        "PAID": {"ACCEPTED", "CANCELLED"},
+        "ACCEPTED": {"PREPARING", "CANCELLED"},
+        "PREPARING": {"OUT_FOR_DELIVERY", "CANCELLED"},
+        "OUT_FOR_DELIVERY": {"DELIVERED"},
+        "DELIVERED": set(),
+        "CANCELLED": set(),
+    }
+
+    if new_status not in allowed_transitions.get(current_status, set()):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Cannot change order status from {current_status or 'UNKNOWN'} "
+                f"to {new_status or 'EMPTY'}."
+            ),
+        )
+
+    try:
+        order.status = new_status
+        db.commit()
+        db.refresh(order)
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update order status.",
+        ) from exc
+
+    return {
+        "message": "Order status updated successfully.",
+        "order_id": order.id,
+        "status": order.status,
     }
