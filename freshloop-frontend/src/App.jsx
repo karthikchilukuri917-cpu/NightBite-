@@ -6,7 +6,6 @@ import {
 } from "react-router-dom";
 
 import Navbar from "./components/Navbar";
-import ChatPopup from "./components/ChatPopup";
 
 /* Public */
 import LandingPage from "./pages/LandingPage";
@@ -52,8 +51,6 @@ function AppLayout() {
   return (
     <>
       {!hideGlobalUI && <Navbar />}
-
-      {!hideGlobalUI && <ChatPopup />}
 
       <Routes>
         {/* Public */}

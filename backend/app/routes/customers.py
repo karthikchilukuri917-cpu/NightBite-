@@ -50,6 +50,12 @@ class CustomerProfileUpdate(BaseModel):
     address: str | None = Field(default=None, max_length=500)
 
 
+class CustomerLocationUpdate(BaseModel):
+    address: str = Field(min_length=1, max_length=1000)
+    latitude: float | None = None
+    longitude: float | None = None
+
+
 class CustomerAddressCreate(BaseModel):
     label: str = Field(default="Home", min_length=1, max_length=50)
     recipient_name: str = Field(min_length=1, max_length=150)
@@ -93,6 +99,8 @@ def profile_response(customer: Customer):
         "email": customer.email,
         "mobile": customer.mobile or "",
         "address": customer.address or "",
+        "latitude": customer.latitude,
+        "longitude": customer.longitude,
         "user_type": customer.user_type,
         "role": "customer",
     }
@@ -164,6 +172,47 @@ def get_customer_profile(
     customer: Customer = Depends(get_current_customer),
 ):
     return profile_response(customer)
+
+
+# =========================================================
+# SAVE CUSTOMER LOCATION
+# =========================================================
+
+@router.put("/location")
+def update_customer_location(
+    data: CustomerLocationUpdate,
+    customer: Customer = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+):
+    location = data.address.strip()
+
+    if not location:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Address cannot be empty.",
+        )
+
+    try:
+        customer.address = location
+        customer.latitude = data.latitude
+        customer.longitude = data.longitude
+        db.commit()
+        db.refresh(customer)
+
+        return {
+            "message": "Location saved successfully.",
+            "address": customer.address,
+            "latitude": customer.latitude,
+            "longitude": customer.longitude,
+        }
+
+    except Exception:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to save customer location.",
+        )
 
 
 # =========================================================

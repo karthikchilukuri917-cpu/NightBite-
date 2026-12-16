@@ -135,6 +135,16 @@ class Customer(Base):
         nullable=True,
     )
 
+    latitude = Column(
+        Float,
+        nullable=True,
+    )
+
+    longitude = Column(
+        Float,
+        nullable=True,
+    )
+
     email = Column(
         String,
         unique=True,

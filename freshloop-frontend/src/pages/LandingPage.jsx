@@ -78,6 +78,10 @@ export default function LandingPage() {
   const [draftAddress, setDraftAddress] = useState(
     () => localStorage.getItem("address") || ""
   );
+  const [coordinates, setCoordinates] = useState({
+    latitude: null,
+    longitude: null,
+  });
   const [showLocation, setShowLocation] = useState(false);
   const [showLocationPermission, setShowLocationPermission] = useState(false);
   const [selectedDeal, setSelectedDeal] = useState(null);
@@ -431,6 +435,10 @@ export default function LandingPage() {
     navigator.geolocation.getCurrentPosition(
       async (position) => {
         const { latitude, longitude } = position.coords;
+        setCoordinates({
+          latitude,
+          longitude,
+        });
 
         try {
           const url = new URL("https://nominatim.openstreetmap.org/reverse");
@@ -473,14 +481,34 @@ export default function LandingPage() {
 
   const confirmLocation = () => {
     const confirmedAddress = draftAddress.trim();
+
     if (!confirmedAddress) {
       window.alert("Please enter your delivery address.");
       return;
     }
 
+    // Save the confirmed address
     localStorage.setItem("address", confirmedAddress);
+
+    // Save it temporarily for customer login synchronization
+    localStorage.setItem("nightbite_pending_address", confirmedAddress);
+
+    // Save coordinates along with the address
+    const locationData = {
+      address: confirmedAddress,
+      latitude: coordinates.latitude,
+      longitude: coordinates.longitude,
+    };
+
+    localStorage.setItem(
+      "nightbite_pending_location",
+      JSON.stringify(locationData)
+    );
+
     setAddress(confirmedAddress);
     setShowLocation(false);
+
+    console.log("Location saved for login synchronization:", locationData);
   };
 
   const areaName = address ? address.split(",")[0].trim() : "";

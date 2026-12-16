@@ -22,6 +22,7 @@ export default function CustomerLogin() {
     setError("");
 
     try {
+      // 1. Authenticate customer
       const res = await fetch(`${API_URL}/customer/login`, {
         method: "POST",
         headers: {
@@ -40,13 +41,13 @@ export default function CustomerLogin() {
       }
 
       if (!data.access_token) {
-        throw new Error("Login failed. Authentication token not received.");
+        throw new Error("Authentication token not received.");
       }
 
-      // SAVE AUTHENTICATION TOKEN
+      // 2. Save authentication token
       localStorage.setItem("token", data.access_token);
 
-      // SAVE CUSTOMER SESSION
+      // 3. Save customer session
       const userData = {
         role: "customer",
         name: localStorage.getItem("name") || "Customer",
@@ -55,7 +56,72 @@ export default function CustomerLogin() {
 
       localStorage.setItem("user", JSON.stringify(userData));
 
-      // REDIRECT
+      // 4. Synchronize pending location with authenticated customer
+      const pendingAddress = localStorage.getItem(
+        "nightbite_pending_address"
+      );
+      const pendingLocationRaw = localStorage.getItem(
+        "nightbite_pending_location"
+      );
+
+      if (pendingAddress && pendingAddress.trim()) {
+        try {
+          let latitude = null;
+          let longitude = null;
+
+          // Retrieve GPS coordinates if available
+          if (pendingLocationRaw) {
+            try {
+              const locationData = JSON.parse(pendingLocationRaw);
+              latitude = locationData.latitude ?? null;
+              longitude = locationData.longitude ?? null;
+            } catch {
+              console.warn("Invalid pending location data.");
+            }
+          }
+
+          const locationResponse = await fetch(
+            `${API_URL}/customer/location`,
+            {
+              method: "PUT",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${data.access_token}`,
+              },
+              body: JSON.stringify({
+                address: pendingAddress.trim(),
+                latitude,
+                longitude,
+              }),
+            }
+          );
+
+          const locationResult = await locationResponse.json();
+
+          if (!locationResponse.ok) {
+            throw new Error(
+              locationResult.detail || "Location synchronization failed."
+            );
+          }
+
+          // Update local display
+          localStorage.setItem("address", locationResult.address);
+
+          // Remove pending data only after successful backend save
+          localStorage.removeItem("nightbite_pending_address");
+          localStorage.removeItem("nightbite_pending_location");
+
+          console.log("Customer location synchronized successfully.");
+        } catch (locationError) {
+          // Keep pending address so it can be retried later
+          console.error(
+            "Location synchronization failed:",
+            locationError
+          );
+        }
+      }
+
+      // 5. Redirect
       navigate("/restaurants");
     } catch (err) {
       console.error("Customer login error:", err);
