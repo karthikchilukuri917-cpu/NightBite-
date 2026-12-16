@@ -147,6 +147,7 @@ export default function CustomerDashboard() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [passwordForm, setPasswordForm] = useState({ ...EMPTY_PASSWORD });
   const [savingPassword, setSavingPassword] = useState(false);
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [reorderingId, setReorderingId] = useState(null);
 
   const loadProfile = useCallback(async () => {
@@ -336,6 +337,7 @@ export default function CustomerDashboard() {
       }
 
       setPasswordForm({ ...EMPTY_PASSWORD });
+      setShowPasswordForm(false);
       setNotice(data.message || "Password updated successfully.");
     } catch (error) {
       setActionError(error.message || "Unable to update your password.");
@@ -829,64 +831,112 @@ export default function CustomerDashboard() {
               </div>
 
               <div className="cd-settings-block">
-                <h3>Change password</h3>
-                <p className="cd-muted">
-                  Confirm your current password before choosing a new one.
-                </p>
-                <form className="cd-form" onSubmit={changePassword}>
-                  <div className="cd-form-grid">
-                    <FormField
-                      label="Current password"
-                      name="current_password"
-                      type="password"
-                      value={passwordForm.current_password}
-                      onChange={(event) =>
-                        setPasswordForm((current) => ({
-                          ...current,
-                          current_password: event.target.value,
-                        }))
-                      }
-                      required
-                    />
-                    <FormField
-                      label="New password (at least 8 characters)"
-                      name="new_password"
-                      type="password"
-                      value={passwordForm.new_password}
-                      onChange={(event) =>
-                        setPasswordForm((current) => ({
-                          ...current,
-                          new_password: event.target.value,
-                        }))
-                      }
-                      minLength={8}
-                      maxLength={72}
-                      required
-                    />
-                    <FormField
-                      label="Confirm new password"
-                      name="confirm_password"
-                      type="password"
-                      value={passwordForm.confirm_password}
-                      onChange={(event) =>
-                        setPasswordForm((current) => ({
-                          ...current,
-                          confirm_password: event.target.value,
-                        }))
-                      }
-                      minLength={8}
-                      maxLength={72}
-                      required
-                    />
-                  </div>
+                <div>
+                  <h3>Security</h3>
+                  <p className="cd-muted">
+                    Manage your account password and security.
+                  </p>
+                </div>
+
+                {!showPasswordForm ? (
                   <button
-                    type="submit"
-                    className="cd-button cd-button-primary"
-                    disabled={savingPassword}
+                    type="button"
+                    className="cd-button cd-button-secondary"
+                    onClick={() => {
+                      setShowPasswordForm(true);
+                      setActionError("");
+                      setNotice("");
+                    }}
                   >
-                    {savingPassword ? "Updating..." : "Update password"}
+                    Change password
                   </button>
-                </form>
+                ) : (
+                  <div className="cd-password-panel">
+                    <div className="cd-section-heading">
+                      <div>
+                        <h3>Update your password</h3>
+                        <p className="cd-muted">
+                          Enter your current password and choose a new one.
+                        </p>
+                      </div>
+                    </div>
+
+                    <form className="cd-form" onSubmit={changePassword}>
+                      <div className="cd-form-grid">
+                        <FormField
+                          label="Current password"
+                          name="current_password"
+                          type="password"
+                          value={passwordForm.current_password}
+                          onChange={(event) =>
+                            setPasswordForm((current) => ({
+                              ...current,
+                              current_password: event.target.value,
+                            }))
+                          }
+                          required
+                        />
+
+                        <FormField
+                          label="New password (at least 8 characters)"
+                          name="new_password"
+                          type="password"
+                          value={passwordForm.new_password}
+                          onChange={(event) =>
+                            setPasswordForm((current) => ({
+                              ...current,
+                              new_password: event.target.value,
+                            }))
+                          }
+                          minLength={8}
+                          maxLength={72}
+                          required
+                        />
+
+                        <FormField
+                          label="Confirm new password"
+                          name="confirm_password"
+                          type="password"
+                          value={passwordForm.confirm_password}
+                          onChange={(event) =>
+                            setPasswordForm((current) => ({
+                              ...current,
+                              confirm_password: event.target.value,
+                            }))
+                          }
+                          minLength={8}
+                          maxLength={72}
+                          required
+                        />
+                      </div>
+
+                      <div className="cd-form-actions">
+                        <button
+                          type="submit"
+                          className="cd-button cd-button-primary"
+                          disabled={savingPassword}
+                        >
+                          {savingPassword
+                            ? "Updating..."
+                            : "Update password"}
+                        </button>
+
+                        <button
+                          type="button"
+                          className="cd-button cd-button-secondary"
+                          disabled={savingPassword}
+                          onClick={() => {
+                            setShowPasswordForm(false);
+                            setPasswordForm({ ...EMPTY_PASSWORD });
+                            setActionError("");
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
               </div>
 
               <div className="cd-settings-block cd-danger-zone">
@@ -986,7 +1036,7 @@ export default function CustomerDashboard() {
         }
         .cd-brand strong,
         .cd-brand div > span,
-        .cd-account-summary span {
+        .cd-account-summary > div > span {
           display: block;
         }
         .cd-brand strong {
@@ -1297,7 +1347,20 @@ export default function CustomerDashboard() {
           border-radius: 13px;
         }
         .cd-account-summary strong { display: block; margin-bottom: 4px; }
-        .cd-account-summary span { color: #979287; font-size: 13px; }
+        .cd-account-summary > div > span { color: #979287; font-size: 13px; }
+        .cd-account-summary .cd-avatar {
+          display: grid;
+          flex: 0 0 42px;
+          width: 42px;
+          height: 42px;
+          place-items: center;
+          box-sizing: border-box;
+          margin: 0;
+          padding: 0;
+          text-align: center;
+          line-height: 1;
+          font-size: 16px;
+        }
         .cd-settings-block {
           display: grid;
           gap: 12px;
@@ -1307,6 +1370,16 @@ export default function CustomerDashboard() {
         .cd-settings-block h3 { margin: 0; font-size: 16px; }
         .cd-settings-block p { margin: 0; }
         .cd-settings-block .cd-button { justify-self: start; }
+        .cd-password-panel {
+          width: 100%;
+          padding: 20px;
+          border: 1px solid rgba(198,164,90,.2);
+          border-radius: 14px;
+          background: rgba(255,255,255,.015);
+          box-sizing: border-box;
+        }
+        .cd-password-panel .cd-section-heading { margin-bottom: 18px; }
+        .cd-password-panel .cd-form { margin-top: 0; }
         .cd-danger-zone { grid-template-columns: 1fr auto; align-items: center; }
         @media (max-width: 900px) {
           .cd-page { padding: 96px 16px 36px; }

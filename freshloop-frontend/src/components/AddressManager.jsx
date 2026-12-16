@@ -60,6 +60,7 @@ const ADDRESS_FIELDS = [
 
 export default function AddressManager() {
   const [addresses, setAddresses] = useState([]);
+  const [profileLocation, setProfileLocation] = useState("");
   const [form, setForm] = useState({ ...EMPTY_ADDRESS });
   const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -94,23 +95,43 @@ export default function AddressManager() {
     setError("");
 
     try {
-      const response = await fetch(`${API_URL}/customer/addresses`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const [addressesResponse, profileResponse] = await Promise.all([
+        fetch(`${API_URL}/customer/addresses`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }),
 
-      const data = await readResponse(response);
+        fetch(`${API_URL}/customer/profile`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }),
+      ]);
 
-      if (!response.ok) {
-        throw new Error(data.detail || "Unable to load saved addresses.");
+      const [addressesData, profileData] = await Promise.all([
+        readResponse(addressesResponse),
+        readResponse(profileResponse),
+      ]);
+
+      if (!addressesResponse.ok) {
+        throw new Error(
+          addressesData.detail || "Unable to load saved addresses."
+        );
       }
 
-      if (!Array.isArray(data)) {
+      if (!Array.isArray(addressesData)) {
         throw new Error("The server returned an invalid address list.");
       }
 
-      setAddresses(data);
+      setAddresses(addressesData);
+
+      // This is the location saved from the landing page.
+      if (profileResponse.ok) {
+        setProfileLocation(profileData.address || "");
+      } else {
+        setProfileLocation("");
+      }
     } catch (err) {
       setError(err.message || "Unable to load addresses.");
     } finally {
@@ -1019,95 +1040,128 @@ export default function AddressManager() {
         <div className="nb-address-loading">
           Loading your saved addresses…
         </div>
-      ) : addresses.length === 0 && !showForm ? (
-        <div className="nb-address-empty">
-          <div
-            className="nb-address-empty-icon"
-            aria-hidden="true"
-          >
-            ⌖
-          </div>
-
-          <div>
-            <strong>
-              No delivery addresses saved yet
-            </strong>
-
-            <p>
-              Add your home, hostel, or work address to make your next order quicker.
-            </p>
-          </div>
-        </div>
-      ) : addresses.length > 0 && (
-        <div className="nb-address-list">
-          {addresses.map((address) => (
-            <article
-              className="nb-address-card"
-              key={address.id}
-            >
+      ) : (
+        <>
+          {!loading && profileLocation && (
+            <article className="nb-address-card nb-address-legacy">
               <div className="nb-address-card-top">
                 <div className="nb-address-card-label">
                   <span
                     className="nb-address-card-symbol"
                     aria-hidden="true"
                   >
-                    {address.label === "Work"
-                      ? "▤"
-                      : address.label === "Other"
-                      ? "⌖"
-                      : "⌂"}
+                    ⌂
                   </span>
 
-                  <span>
-                    {address.label || "Address"}
-                  </span>
+                  <span>Saved delivery location</span>
                 </div>
 
-                {address.is_default && (
-                  <span className="nb-address-default">
-                    DEFAULT
-                  </span>
-                )}
+                <span className="nb-address-default">
+                  LANDING PAGE
+                </span>
               </div>
-
-              <p className="nb-address-recipient">
-                {address.recipient_name} · {address.mobile}
-              </p>
 
               <p className="nb-address-full">
-                {getFullAddress(address)}
+                {profileLocation}
               </p>
 
-              <div className="nb-address-card-actions">
-                {!address.is_default && (
-                  <button
-                    type="button"
-                    className="nb-address-text-btn"
-                    onClick={() => setDefaultAddress(address.id)}
-                  >
-                    Set as default
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  className="nb-address-text-btn"
-                  onClick={() => startEditing(address)}
-                >
-                  Edit
-                </button>
-
-                <button
-                  type="button"
-                  className="nb-address-text-btn danger"
-                  onClick={() => deleteAddress(address.id)}
-                >
-                  Delete
-                </button>
-              </div>
+              <p className="nb-address-subtitle">
+                This is the delivery location saved from your landing page.
+              </p>
             </article>
-          ))}
-        </div>
+          )}
+
+          {addresses.length === 0 && !profileLocation && !showForm ? (
+            <div className="nb-address-empty">
+              <div
+                className="nb-address-empty-icon"
+                aria-hidden="true"
+              >
+                ⌖
+              </div>
+
+              <div>
+                <strong>
+                  No delivery addresses saved yet
+                </strong>
+
+                <p>
+                  Add your home, hostel, or work address to make your next order quicker.
+                </p>
+              </div>
+            </div>
+          ) : addresses.length > 0 && (
+            <div className="nb-address-list">
+              {addresses.map((address) => (
+                <article
+                  className="nb-address-card"
+                  key={address.id}
+                >
+                  <div className="nb-address-card-top">
+                    <div className="nb-address-card-label">
+                      <span
+                        className="nb-address-card-symbol"
+                        aria-hidden="true"
+                      >
+                        {address.label === "Work"
+                          ? "▤"
+                          : address.label === "Other"
+                          ? "⌖"
+                          : "⌂"}
+                      </span>
+
+                      <span>
+                        {address.label || "Address"}
+                      </span>
+                    </div>
+
+                    {address.is_default && (
+                      <span className="nb-address-default">
+                        DEFAULT
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="nb-address-recipient">
+                    {address.recipient_name} · {address.mobile}
+                  </p>
+
+                  <p className="nb-address-full">
+                    {getFullAddress(address)}
+                  </p>
+
+                  <div className="nb-address-card-actions">
+                    {!address.is_default && (
+                      <button
+                        type="button"
+                        className="nb-address-text-btn"
+                        onClick={() => setDefaultAddress(address.id)}
+                      >
+                        Set as default
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="nb-address-text-btn"
+                      onClick={() => startEditing(address)}
+                    >
+                      Edit
+                    </button>
+
+                    <button
+                      type="button"
+                      className="nb-address-text-btn danger"
+                      onClick={() => deleteAddress(address.id)}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </>
       )}
 
       {showForm && (
