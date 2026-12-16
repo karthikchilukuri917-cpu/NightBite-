@@ -25,6 +25,7 @@ import MyOrders from "./pages/MyOrders";
 import RoleSelect from "./pages/RoleSelect";
 import CustomerProfile from "./pages/CustomerProfile";
 import CustomerType from "./pages/CustomerType";
+import CustomerDashboard from "./pages/CustomerDashboard";
 import AboutPage from "./pages/AboutPage";
 import RestaurantPage from "./pages/RestaurantPage";
 
@@ -129,6 +130,11 @@ function AppLayout() {
         <Route
           path="/customer/type"
           element={<CustomerType />}
+        />
+
+        <Route
+          path="/customer/dashboard"
+          element={<CustomerDashboard />}
         />
 
         <Route

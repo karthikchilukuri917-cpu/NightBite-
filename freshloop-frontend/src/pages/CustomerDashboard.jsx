@@ -1,0 +1,1318 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import AddressManager from "../components/AddressManager";
+
+const API_URL =
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+
+const EMPTY_PROFILE = {
+  name: "",
+  email: "",
+  mobile: "",
+  address: "",
+};
+
+const EMPTY_PASSWORD = {
+  current_password: "",
+  new_password: "",
+  confirm_password: "",
+};
+
+const SECTIONS = [
+  ["overview", "Overview", "◈"],
+  ["profile", "My Profile", "◉"],
+  ["orders", "My Orders", "▤"],
+  ["active", "Active Orders", "↗"],
+  ["addresses", "Saved Addresses", "⌖"],
+  ["settings", "Account Settings", "⚙"],
+];
+
+const SECTION_TITLES = Object.fromEntries(
+  SECTIONS.map(([id, label]) => [id, label])
+);
+
+function getToken() {
+  return (localStorage.getItem("token") || "")
+    .replace(/^Bearer\s+/i, "")
+    .trim();
+}
+
+async function readResponse(response) {
+  const text = await response.text();
+
+  try {
+    return text ? JSON.parse(text) : {};
+  } catch {
+    throw new Error(text || "Unexpected server response.");
+  }
+}
+
+function getOrderStatus(order) {
+  return String(order.status || "PLACED").toUpperCase();
+}
+
+function isActiveOrder(order) {
+  return !["DELIVERED", "CANCELLED"].includes(getOrderStatus(order));
+}
+
+function formatStatus(status) {
+  return status
+    .replaceAll("_", " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function formatDate(value) {
+  if (!value) return "Date unavailable";
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "Date unavailable"
+    : date.toLocaleString();
+}
+
+function OrderCard({ order, onTrack, onOrderAgain, reordering }) {
+  const status = getOrderStatus(order);
+  const items = Array.isArray(order.items) ? order.items : [];
+
+  return (
+    <article className="cd-order-card">
+      <div className="cd-order-heading">
+        <div>
+          <strong>Order #{order.id}</strong>
+          <span>{formatDate(order.created_at)}</span>
+        </div>
+        <span className={`cd-status cd-status-${status.toLowerCase()}`}>
+          {formatStatus(status)}
+        </span>
+      </div>
+
+      <div className="cd-order-items">
+        {items.length > 0 ? (
+          items.map((item, index) => (
+            <div
+              className="cd-order-item"
+              key={item.id || `${order.id}-${index}`}
+            >
+              <span>Surplus item #{item.surplus_id}</span>
+              <span>× {item.quantity}</span>
+            </div>
+          ))
+        ) : (
+          <p className="cd-muted">No item details were returned.</p>
+        )}
+      </div>
+
+      <div className="cd-order-footer">
+        <strong>
+          Total: ₹{Number(order.total_price || 0).toFixed(2)}
+        </strong>
+        <div className="cd-order-actions">
+          {isActiveOrder(order) && (
+            <button
+              type="button"
+              className="cd-button cd-button-secondary"
+              onClick={() => onTrack(order)}
+            >
+              Track order
+            </button>
+          )}
+          <button
+            type="button"
+            className="cd-button cd-button-primary"
+            disabled={reordering}
+            onClick={() => onOrderAgain(order)}
+          >
+            {reordering ? "Checking availability..." : "Order again"}
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export default function CustomerDashboard() {
+  const navigate = useNavigate();
+  const [section, setSection] = useState("overview");
+  const [profile, setProfile] = useState(null);
+  const [profileForm, setProfileForm] = useState({ ...EMPTY_PROFILE });
+  const [orders, setOrders] = useState([]);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [profileError, setProfileError] = useState("");
+  const [ordersError, setOrdersError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({ ...EMPTY_PASSWORD });
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [reorderingId, setReorderingId] = useState(null);
+
+  const loadProfile = useCallback(async () => {
+    const token = getToken();
+
+    if (!token) {
+      navigate("/login", { replace: true });
+      return;
+    }
+
+    setProfileLoading(true);
+    setProfileError("");
+
+    try {
+      const response = await fetch(`${API_URL}/customer/profile`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = await readResponse(response);
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to load your profile.");
+      }
+
+      setProfile(data);
+      setProfileForm({
+        name: data.name || "",
+        email: data.email || "",
+        mobile: data.mobile || "",
+        address: data.address || "",
+      });
+    } catch (error) {
+      setProfileError(error.message || "Unable to load your profile.");
+    } finally {
+      setProfileLoading(false);
+    }
+  }, [navigate]);
+
+  const loadOrders = useCallback(async () => {
+    const token = getToken();
+
+    if (!token) {
+      navigate("/login", { replace: true });
+      return;
+    }
+
+    setOrdersLoading(true);
+    setOrdersError("");
+
+    try {
+      const response = await fetch(`${API_URL}/orders/my`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = await readResponse(response);
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to load your orders.");
+      }
+
+      if (!Array.isArray(data)) {
+        throw new Error("Invalid order data received from the server.");
+      }
+
+      setOrders(data);
+    } catch (error) {
+      setOrdersError(error.message || "Unable to load your orders.");
+    } finally {
+      setOrdersLoading(false);
+    }
+  }, [navigate]);
+
+  useEffect(() => {
+    if (!getToken()) {
+      navigate("/login", { replace: true });
+      return;
+    }
+
+    loadProfile();
+    loadOrders();
+  }, [loadOrders, loadProfile, navigate]);
+
+  const activeOrders = useMemo(
+    () => orders.filter(isActiveOrder),
+    [orders]
+  );
+  const deliveredOrders = useMemo(
+    () => orders.filter((order) => getOrderStatus(order) === "DELIVERED"),
+    [orders]
+  );
+  const displayedOrders =
+    section === "active"
+      ? activeOrders
+      : section === "overview"
+        ? orders.slice(0, 3)
+        : orders;
+
+  const saveProfile = async (event) => {
+    event.preventDefault();
+    const token = getToken();
+
+    if (!token) {
+      navigate("/login", { replace: true });
+      return;
+    }
+
+    setSavingProfile(true);
+    setProfileError("");
+    setNotice("");
+
+    try {
+      const response = await fetch(`${API_URL}/customer/profile`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(profileForm),
+      });
+      const data = await readResponse(response);
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to update your profile.");
+      }
+
+      setProfile(data);
+      setProfileForm({
+        name: data.name || "",
+        email: data.email || "",
+        mobile: data.mobile || "",
+        address: data.address || "",
+      });
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          role: "customer",
+          name: data.name,
+          email: data.email,
+          mobile: data.mobile,
+        })
+      );
+      setEditingProfile(false);
+      setNotice("Profile updated successfully.");
+    } catch (error) {
+      setProfileError(error.message || "Unable to update your profile.");
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const changePassword = async (event) => {
+    event.preventDefault();
+    const token = getToken();
+
+    if (!token) {
+      navigate("/login", { replace: true });
+      return;
+    }
+
+    if (passwordForm.new_password !== passwordForm.confirm_password) {
+      setActionError("The new password and confirmation do not match.");
+      return;
+    }
+
+    setSavingPassword(true);
+    setActionError("");
+    setNotice("");
+
+    try {
+      const response = await fetch(`${API_URL}/customer/password`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          current_password: passwordForm.current_password,
+          new_password: passwordForm.new_password,
+        }),
+      });
+      const data = await readResponse(response);
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to update your password.");
+      }
+
+      setPasswordForm({ ...EMPTY_PASSWORD });
+      setNotice(data.message || "Password updated successfully.");
+    } catch (error) {
+      setActionError(error.message || "Unable to update your password.");
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
+  const trackOrder = (order) => {
+    localStorage.setItem("latestOrder", JSON.stringify(order));
+    navigate("/tracking");
+  };
+
+  const orderAgain = async (order) => {
+    setReorderingId(order.id);
+    setActionError("");
+    setNotice("");
+
+    try {
+      const response = await fetch(`${API_URL}/surplus/public`);
+      const listings = await readResponse(response);
+
+      if (!response.ok) {
+        throw new Error(listings.detail || "Unable to check item availability.");
+      }
+
+      if (!Array.isArray(listings)) {
+        throw new Error("Invalid marketplace data received from the server.");
+      }
+
+      const listingsById = new Map(
+        listings.map((listing) => [Number(listing.id), listing])
+      );
+      const availableCart = [];
+      let unavailableCount = 0;
+
+      for (const previousItem of order.items || []) {
+        const listing = listingsById.get(Number(previousItem.surplus_id));
+        const available = Number(listing?.quantity_available || 0);
+
+        if (!listing || available <= 0) {
+          unavailableCount += 1;
+          continue;
+        }
+
+        const previousQuantity = Math.max(
+          1,
+          Number(previousItem.quantity) || 1
+        );
+        const quantity = Math.min(previousQuantity, available);
+
+        if (quantity < previousQuantity) {
+          unavailableCount += 1;
+        }
+
+        availableCart.push({
+          surplus_id: listing.id,
+          restaurant_id: listing.restaurant_id,
+          item: listing.item,
+          restaurant: listing.restaurant_name || "Restaurant",
+          restaurant_name: listing.restaurant_name || "Restaurant",
+          original_price: Number(listing.original_price),
+          discount_percentage: Number(listing.discount_percentage),
+          discount_price: Number(listing.discounted_price),
+          quantity,
+          quantity_available: available,
+          expires_at: listing.expires_at,
+        });
+      }
+
+      if (availableCart.length === 0) {
+        throw new Error("None of the items from this order are currently available.");
+      }
+
+      let existingCart;
+
+      try {
+        existingCart = JSON.parse(localStorage.getItem("cart") || "[]");
+      } catch {
+        throw new Error("Your current cart data is invalid. Please clear it before reordering.");
+      }
+
+      if (!Array.isArray(existingCart)) {
+        throw new Error("Your current cart data is invalid. Please clear it before reordering.");
+      }
+
+      if (
+        existingCart.length > 0 &&
+        !window.confirm("Replace your current cart with these items?")
+      ) {
+        return;
+      }
+
+      localStorage.setItem("cart", JSON.stringify(availableCart));
+
+      if (unavailableCount > 0) {
+        window.alert(
+          `${unavailableCount} item${unavailableCount === 1 ? " was" : "s were"} unavailable or had reduced stock. Available items were added to your cart.`
+        );
+      }
+
+      navigate("/checkout");
+    } catch (error) {
+      setActionError(error.message || "Unable to reorder these items.");
+    } finally {
+      setReorderingId(null);
+    }
+  };
+
+  const logout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    localStorage.removeItem("name");
+    localStorage.removeItem("userType");
+    localStorage.removeItem("cart");
+    navigate("/login", { replace: true });
+  };
+
+  const cancelProfileEdit = () => {
+    setProfileForm({
+      name: profile?.name || "",
+      email: profile?.email || "",
+      mobile: profile?.mobile || "",
+      address: profile?.address || "",
+    });
+    setEditingProfile(false);
+    setProfileError("");
+  };
+
+  const renderOrders = () => {
+    if (ordersLoading) {
+      return <p className="cd-muted">Loading orders from your account...</p>;
+    }
+
+    if (ordersError) {
+      return (
+        <div className="cd-alert cd-alert-error">
+          {ordersError}
+          <button type="button" onClick={loadOrders}>
+            Try again
+          </button>
+        </div>
+      );
+    }
+
+    if (displayedOrders.length === 0) {
+      return (
+        <div className="cd-empty">
+          <span className="cd-empty-mark">◌</span>
+          <h3>{section === "active" ? "No active orders" : "No orders yet"}</h3>
+          <p>
+            {section === "active"
+              ? "Active orders will appear here when you place an order."
+              : "Orders placed through NightBite will appear here."}
+          </p>
+          <button
+            type="button"
+            className="cd-button cd-button-primary"
+            onClick={() => navigate("/restaurants")}
+          >
+            Browse marketplace
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <div className="cd-order-list">
+        {displayedOrders.map((order) => (
+          <OrderCard
+            key={order.id}
+            order={order}
+            onTrack={trackOrder}
+            onOrderAgain={orderAgain}
+            reordering={reorderingId === order.id}
+          />
+        ))}
+      </div>
+    );
+  };
+
+  return (
+    <div className="cd-page">
+      <div className="cd-layout">
+        <aside className="cd-sidebar">
+          <div className="cd-brand">
+            <span className="cd-brand-mark">N</span>
+            <div>
+              <strong>NIGHTBITE</strong>
+              <span>Customer space</span>
+            </div>
+          </div>
+
+          <nav className="cd-nav" aria-label="Customer dashboard">
+            {SECTIONS.map(([id, label, icon]) => (
+              <button
+                type="button"
+                key={id}
+                className={`cd-nav-item${section === id ? " is-active" : ""}`}
+                onClick={() => {
+                  setSection(id);
+                  setActionError("");
+                  setNotice("");
+                }}
+              >
+                <span aria-hidden="true">{icon}</span>
+                {label}
+              </button>
+            ))}
+          </nav>
+
+          <button
+            type="button"
+            className="cd-nav-item cd-logout"
+            onClick={logout}
+          >
+            <span aria-hidden="true">↪</span>
+            Sign out
+          </button>
+        </aside>
+
+        <main className="cd-main">
+          <header className="cd-topbar">
+            <div>
+              <p className="cd-eyebrow">CUSTOMER DASHBOARD</p>
+              <h1>{SECTION_TITLES[section]}</h1>
+            </div>
+            <button
+              type="button"
+              className="cd-button cd-button-secondary"
+              onClick={() => navigate("/restaurants")}
+            >
+              Browse restaurants
+            </button>
+          </header>
+
+          {notice && <div className="cd-alert cd-alert-success">{notice}</div>}
+          {actionError && (
+            <div className="cd-alert cd-alert-error">{actionError}</div>
+          )}
+
+          {section === "overview" && (
+            <section className="cd-section">
+              <div className="cd-welcome">
+                <div>
+                  <p className="cd-eyebrow">YOUR NIGHTBITE ACCOUNT</p>
+                  <h2>
+                    Welcome back, {profile?.name || "Customer"}.
+                  </h2>
+                  <p>
+                    Your orders, profile, and saved places — all in one place.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="cd-button cd-button-primary"
+                  onClick={() => navigate("/restaurants")}
+                >
+                  Find something delicious
+                </button>
+              </div>
+
+              {profileError && (
+                <div className="cd-alert cd-alert-error">
+                  {profileError}
+                  <button type="button" onClick={loadProfile}>
+                    Try again
+                  </button>
+                </div>
+              )}
+
+              <div className="cd-stats">
+                <StatCard
+                  label="Total orders"
+                  value={ordersLoading ? "—" : orders.length}
+                  loading={ordersLoading}
+                />
+                <StatCard
+                  label="Active orders"
+                  value={ordersLoading ? "—" : activeOrders.length}
+                  loading={ordersLoading}
+                />
+                <StatCard
+                  label="Delivered"
+                  value={ordersLoading ? "—" : deliveredOrders.length}
+                  loading={ordersLoading}
+                />
+              </div>
+
+              <div className="cd-section-heading">
+                <div>
+                  <p className="cd-eyebrow">LATEST ACTIVITY</p>
+                  <h2>Recent orders</h2>
+                </div>
+                <button
+                  type="button"
+                  className="cd-text-button"
+                  onClick={() => setSection("orders")}
+                >
+                  View all orders →
+                </button>
+              </div>
+              {renderOrders()}
+            </section>
+          )}
+
+          {section === "profile" && (
+            <section className="cd-section cd-panel">
+              <div className="cd-section-heading">
+                <div>
+                  <p className="cd-eyebrow">PERSONAL DETAILS</p>
+                  <h2>My Profile</h2>
+                </div>
+                {!editingProfile && (
+                  <button
+                    type="button"
+                    className="cd-button cd-button-secondary"
+                    onClick={() => {
+                      setEditingProfile(true);
+                      setProfileError("");
+                    }}
+                    disabled={profileLoading || !profile}
+                  >
+                    Edit profile
+                  </button>
+                )}
+              </div>
+
+              {profileLoading ? (
+                <p className="cd-muted">Loading your profile...</p>
+              ) : profileError ? (
+                <div className="cd-alert cd-alert-error">
+                  {profileError}
+                  <button type="button" onClick={loadProfile}>
+                    Try again
+                  </button>
+                </div>
+              ) : editingProfile ? (
+                <form className="cd-form" onSubmit={saveProfile}>
+                  <div className="cd-form-grid">
+                    <FormField
+                      label="Full name"
+                      name="name"
+                      value={profileForm.name}
+                      onChange={(event) =>
+                        setProfileForm((current) => ({
+                          ...current,
+                          name: event.target.value,
+                        }))
+                      }
+                      required
+                    />
+                    <FormField
+                      label="Email address"
+                      name="email"
+                      type="email"
+                      value={profileForm.email}
+                      onChange={(event) =>
+                        setProfileForm((current) => ({
+                          ...current,
+                          email: event.target.value,
+                        }))
+                      }
+                      required
+                    />
+                    <FormField
+                      label="Mobile number"
+                      name="mobile"
+                      type="tel"
+                      value={profileForm.mobile}
+                      onChange={(event) =>
+                        setProfileForm((current) => ({
+                          ...current,
+                          mobile: event.target.value,
+                        }))
+                      }
+                    />
+                    <label className="cd-field cd-field-wide">
+                      <span>Delivery address</span>
+                      <textarea
+                        name="address"
+                        value={profileForm.address}
+                        onChange={(event) =>
+                          setProfileForm((current) => ({
+                            ...current,
+                            address: event.target.value,
+                          }))
+                        }
+                        rows={3}
+                      />
+                    </label>
+                  </div>
+                  <div className="cd-form-actions">
+                    <button
+                      type="submit"
+                      className="cd-button cd-button-primary"
+                      disabled={savingProfile}
+                    >
+                      {savingProfile ? "Saving..." : "Save changes"}
+                    </button>
+                    <button
+                      type="button"
+                      className="cd-button cd-button-secondary"
+                      onClick={cancelProfileEdit}
+                      disabled={savingProfile}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="cd-profile-grid">
+                  <ProfileValue label="Full name" value={profile?.name} />
+                  <ProfileValue label="Email address" value={profile?.email} />
+                  <ProfileValue label="Mobile number" value={profile?.mobile} />
+                  <ProfileValue
+                    label="Delivery address"
+                    value={profile?.address}
+                  />
+                </div>
+              )}
+            </section>
+          )}
+
+          {(section === "orders" || section === "active") && (
+            <section className="cd-section">
+              {section === "orders" && (
+                <div className="cd-section-heading">
+                  <div>
+                    <p className="cd-eyebrow">ORDER HISTORY</p>
+                    <h2>My Orders</h2>
+                  </div>
+                  <button
+                    type="button"
+                    className="cd-button cd-button-secondary"
+                    onClick={loadOrders}
+                    disabled={ordersLoading}
+                  >
+                    {ordersLoading ? "Refreshing..." : "Refresh"}
+                  </button>
+                </div>
+              )}
+              {section === "active" && (
+                <div className="cd-section-heading">
+                  <div>
+                    <p className="cd-eyebrow">LIVE ORDER STATUS</p>
+                    <h2>Active Orders</h2>
+                    <p className="cd-muted">
+                      Track orders that have not been delivered or cancelled.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="cd-button cd-button-secondary"
+                    onClick={loadOrders}
+                    disabled={ordersLoading}
+                  >
+                    {ordersLoading ? "Refreshing..." : "Refresh"}
+                  </button>
+                </div>
+              )}
+              {renderOrders()}
+            </section>
+          )}
+
+          {section === "addresses" && (
+            <section className="cd-section cd-panel">
+              <p className="cd-eyebrow">DELIVERY DETAILS</p>
+              <h2 className="cd-panel-title">Saved Addresses</h2>
+              <AddressManager />
+            </section>
+          )}
+
+          {section === "settings" && (
+            <section className="cd-section cd-panel">
+              <div className="cd-section-heading">
+                <div>
+                  <p className="cd-eyebrow">SECURITY & ACCESS</p>
+                  <h2>Account Settings</h2>
+                </div>
+              </div>
+
+              <div className="cd-account-summary">
+                <span className="cd-avatar">
+                  {(profile?.name || "C").charAt(0).toUpperCase()}
+                </span>
+                <div>
+                  <strong>{profile?.name || "Customer account"}</strong>
+                  <span>{profile?.email || "Signed-in customer"}</span>
+                </div>
+              </div>
+
+              <div className="cd-settings-block">
+                <h3>Change password</h3>
+                <p className="cd-muted">
+                  Confirm your current password before choosing a new one.
+                </p>
+                <form className="cd-form" onSubmit={changePassword}>
+                  <div className="cd-form-grid">
+                    <FormField
+                      label="Current password"
+                      name="current_password"
+                      type="password"
+                      value={passwordForm.current_password}
+                      onChange={(event) =>
+                        setPasswordForm((current) => ({
+                          ...current,
+                          current_password: event.target.value,
+                        }))
+                      }
+                      required
+                    />
+                    <FormField
+                      label="New password (at least 8 characters)"
+                      name="new_password"
+                      type="password"
+                      value={passwordForm.new_password}
+                      onChange={(event) =>
+                        setPasswordForm((current) => ({
+                          ...current,
+                          new_password: event.target.value,
+                        }))
+                      }
+                      minLength={8}
+                      maxLength={72}
+                      required
+                    />
+                    <FormField
+                      label="Confirm new password"
+                      name="confirm_password"
+                      type="password"
+                      value={passwordForm.confirm_password}
+                      onChange={(event) =>
+                        setPasswordForm((current) => ({
+                          ...current,
+                          confirm_password: event.target.value,
+                        }))
+                      }
+                      minLength={8}
+                      maxLength={72}
+                      required
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="cd-button cd-button-primary"
+                    disabled={savingPassword}
+                  >
+                    {savingPassword ? "Updating..." : "Update password"}
+                  </button>
+                </form>
+              </div>
+
+              <div className="cd-settings-block cd-danger-zone">
+                <div>
+                  <h3>Sign out</h3>
+                  <p className="cd-muted">
+                    End this customer session on this device.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="cd-button cd-button-danger"
+                  onClick={logout}
+                >
+                  Sign out
+                </button>
+              </div>
+            </section>
+          )}
+        </main>
+      </div>
+
+      <style>{`
+        .cd-page {
+          min-height: 100vh;
+          box-sizing: border-box;
+          padding: 108px 24px 56px;
+          color: #f4f0e5;
+          background:
+            radial-gradient(ellipse at 75% 0%, rgba(198,164,90,.12), transparent 38%),
+            #090909;
+          font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+        }
+        .cd-layout {
+          display: grid;
+          grid-template-columns: 240px minmax(0, 1fr);
+          gap: 28px;
+          max-width: 1440px;
+          margin: 0 auto;
+        }
+        .cd-sidebar {
+          display: flex;
+          flex-direction: column;
+          min-height: 650px;
+          padding: 22px 14px;
+          border: 1px solid rgba(198,164,90,.2);
+          border-radius: 20px;
+          background: rgba(15,15,14,.9);
+        }
+        .cd-brand {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding: 4px 8px 26px;
+          border-bottom: 1px solid rgba(255,255,255,.08);
+        }
+        .cd-brand-mark, .cd-avatar {
+          display: grid;
+          flex: 0 0 auto;
+          place-items: center;
+          width: 42px;
+          height: 42px;
+          border: 1px solid rgba(218,187,115,.55);
+          border-radius: 50%;
+          color: #e2c47f;
+          background: rgba(198,164,90,.1);
+          font-weight: 800;
+        }
+        .cd-brand strong, .cd-brand span, .cd-account-summary span {
+          display: block;
+        }
+        .cd-brand strong {
+          color: #e5c779;
+          letter-spacing: 2px;
+          font-size: 13px;
+        }
+        .cd-brand div > span {
+          margin-top: 4px;
+          color: #88847a;
+          font-size: 12px;
+        }
+        .cd-nav {
+          display: grid;
+          gap: 7px;
+          margin-top: 22px;
+        }
+        .cd-nav-item {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          width: 100%;
+          padding: 12px 13px;
+          border: 1px solid transparent;
+          border-radius: 11px;
+          color: #aaa69b;
+          background: transparent;
+          text-align: left;
+          cursor: pointer;
+          font: inherit;
+          transition: .18s ease;
+        }
+        .cd-nav-item > span {
+          width: 20px;
+          color: #c6a45a;
+          text-align: center;
+        }
+        .cd-nav-item:hover, .cd-nav-item.is-active {
+          border-color: rgba(198,164,90,.24);
+          color: #f1d68f;
+          background: rgba(198,164,90,.1);
+        }
+        .cd-logout {
+          margin-top: auto;
+          color: #d3a6a0;
+        }
+        .cd-logout > span {
+          color: #d38b80;
+        }
+        .cd-main { min-width: 0; }
+        .cd-topbar, .cd-section-heading {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 16px;
+        }
+        .cd-topbar { margin: 4px 0 25px; }
+        .cd-topbar h1 {
+          margin: 4px 0 0;
+          font-size: clamp(24px, 3vw, 34px);
+          letter-spacing: -.7px;
+        }
+        .cd-eyebrow {
+          margin: 0 0 7px;
+          color: #c6a45a;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 2px;
+        }
+        .cd-section { display: grid; gap: 22px; }
+        .cd-welcome, .cd-panel, .cd-order-card, .cd-stat {
+          border: 1px solid rgba(198,164,90,.2);
+          border-radius: 18px;
+          background: linear-gradient(135deg, rgba(24,23,20,.96), rgba(13,13,12,.96));
+        }
+        .cd-welcome {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 24px;
+          min-height: 170px;
+          padding: 28px;
+          background:
+            radial-gradient(ellipse at 100% 0%, rgba(198,164,90,.17), transparent 45%),
+            linear-gradient(135deg, #191813, #10100f);
+        }
+        .cd-welcome h2 {
+          margin: 0;
+          font-size: clamp(23px, 3vw, 32px);
+        }
+        .cd-welcome p:not(.cd-eyebrow) {
+          margin: 10px 0 0;
+          color: #aaa69b;
+        }
+        .cd-stats {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 14px;
+        }
+        .cd-stat { padding: 18px 20px; }
+        .cd-stat span { display: block; color: #99958a; font-size: 13px; }
+        .cd-stat strong {
+          display: block;
+          margin-top: 10px;
+          color: #e6ca82;
+          font-size: 28px;
+        }
+        .cd-section-heading { margin: 5px 0 0; }
+        .cd-section-heading h2, .cd-panel-title {
+          margin: 0;
+          font-size: 22px;
+        }
+        .cd-section-heading .cd-muted { margin: 8px 0 0; }
+        .cd-panel { padding: 24px; }
+        .cd-panel-title { margin-bottom: 22px; }
+        .cd-button {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          min-height: 42px;
+          padding: 10px 15px;
+          border: 1px solid transparent;
+          border-radius: 10px;
+          font: inherit;
+          font-size: 13px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: .18s ease;
+        }
+        .cd-button:disabled { opacity: .55; cursor: not-allowed; }
+        .cd-button-primary {
+          border-color: #dfc37b;
+          color: #17140e;
+          background: linear-gradient(120deg, #b9954e, #ead592);
+        }
+        .cd-button-primary:hover:not(:disabled) { filter: brightness(1.08); }
+        .cd-button-secondary {
+          border-color: rgba(198,164,90,.35);
+          color: #e4c879;
+          background: rgba(198,164,90,.08);
+        }
+        .cd-button-secondary:hover:not(:disabled) { background: rgba(198,164,90,.16); }
+        .cd-button-danger {
+          border-color: rgba(211,139,128,.42);
+          color: #edaaa0;
+          background: rgba(211,139,128,.08);
+        }
+        .cd-text-button {
+          border: 0;
+          color: #dfc47e;
+          background: transparent;
+          cursor: pointer;
+          font: inherit;
+        }
+        .cd-order-list { display: grid; gap: 14px; }
+        .cd-order-card { padding: 20px; }
+        .cd-order-heading, .cd-order-footer, .cd-order-actions {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 14px;
+        }
+        .cd-order-heading > div { display: grid; gap: 5px; }
+        .cd-order-heading > div > span, .cd-muted {
+          color: #98948a;
+          font-size: 13px;
+        }
+        .cd-order-items {
+          display: grid;
+          gap: 9px;
+          margin: 17px 0;
+          padding: 14px 0;
+          border-top: 1px solid rgba(255,255,255,.08);
+          border-bottom: 1px solid rgba(255,255,255,.08);
+        }
+        .cd-order-item {
+          display: flex;
+          justify-content: space-between;
+          gap: 12px;
+          color: #c5c0b4;
+          font-size: 13px;
+        }
+        .cd-order-footer > strong { color: #e6ca82; }
+        .cd-order-actions { justify-content: flex-end; }
+        .cd-status {
+          padding: 6px 10px;
+          border: 1px solid rgba(198,164,90,.3);
+          border-radius: 20px;
+          color: #e5c879;
+          background: rgba(198,164,90,.1);
+          font-size: 11px;
+          font-weight: 800;
+        }
+        .cd-status-delivered { color: #9dc79e; border-color: rgba(105,180,118,.3); background: rgba(105,180,118,.1); }
+        .cd-status-cancelled { color: #e5a099; border-color: rgba(211,139,128,.3); background: rgba(211,139,128,.1); }
+        .cd-empty {
+          display: grid;
+          justify-items: center;
+          padding: 38px 20px;
+          border: 1px dashed rgba(198,164,90,.28);
+          border-radius: 16px;
+          text-align: center;
+        }
+        .cd-empty-mark { color: #d7b967; font-size: 36px; }
+        .cd-empty h3 { margin: 12px 0 4px; }
+        .cd-empty p { max-width: 400px; color: #99958a; font-size: 13px; }
+        .cd-alert {
+          padding: 13px 15px;
+          border: 1px solid;
+          border-radius: 11px;
+          font-size: 13px;
+        }
+        .cd-alert button {
+          margin-left: 12px;
+          border: 0;
+          color: inherit;
+          background: transparent;
+          text-decoration: underline;
+          cursor: pointer;
+        }
+        .cd-alert-error { border-color: rgba(211,139,128,.35); color: #edaaa0; background: rgba(211,139,128,.08); }
+        .cd-alert-success { border-color: rgba(105,180,118,.35); color: #b7d5a9; background: rgba(105,180,118,.08); }
+        .cd-profile-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 14px;
+        }
+        .cd-profile-value {
+          padding: 15px;
+          border: 1px solid rgba(255,255,255,.07);
+          border-radius: 12px;
+          background: rgba(255,255,255,.025);
+        }
+        .cd-profile-value span, .cd-profile-value strong { display: block; }
+        .cd-profile-value span { margin-bottom: 8px; color: #918d83; font-size: 12px; }
+        .cd-profile-value strong { overflow-wrap: anywhere; font-size: 14px; font-weight: 600; }
+        .cd-form { display: grid; gap: 18px; }
+        .cd-form-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 15px;
+        }
+        .cd-field { display: grid; gap: 7px; color: #bcb7aa; font-size: 12px; }
+        .cd-field input, .cd-field textarea {
+          width: 100%;
+          box-sizing: border-box;
+          padding: 12px 13px;
+          border: 1px solid rgba(198,164,90,.22);
+          border-radius: 10px;
+          outline: none;
+          color: #f4f0e5;
+          background: #10100f;
+          font: inherit;
+          font-size: 14px;
+        }
+        .cd-field input:focus, .cd-field textarea:focus { border-color: #c6a45a; }
+        .cd-field-wide { grid-column: 1 / -1; }
+        .cd-form-actions { display: flex; gap: 10px; }
+        .cd-account-summary {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          margin: 20px 0 26px;
+          padding: 14px;
+          border: 1px solid rgba(255,255,255,.08);
+          border-radius: 13px;
+        }
+        .cd-account-summary strong { display: block; margin-bottom: 4px; }
+        .cd-account-summary span { color: #979287; font-size: 13px; }
+        .cd-settings-block {
+          display: grid;
+          gap: 12px;
+          padding: 22px 0;
+          border-top: 1px solid rgba(255,255,255,.08);
+        }
+        .cd-settings-block h3 { margin: 0; font-size: 16px; }
+        .cd-settings-block p { margin: 0; }
+        .cd-settings-block .cd-button { justify-self: start; }
+        .cd-danger-zone { grid-template-columns: 1fr auto; align-items: center; }
+        @media (max-width: 900px) {
+          .cd-page { padding: 96px 16px 36px; }
+          .cd-layout { grid-template-columns: 1fr; gap: 16px; }
+          .cd-sidebar { min-height: 0; padding: 14px; }
+          .cd-brand { padding-bottom: 14px; }
+          .cd-nav {
+            display: flex;
+            gap: 7px;
+            margin-top: 13px;
+            overflow-x: auto;
+            padding-bottom: 4px;
+          }
+          .cd-nav-item { flex: 0 0 auto; width: auto; white-space: nowrap; }
+          .cd-logout { margin-top: 8px; }
+        }
+        @media (max-width: 600px) {
+          .cd-page { padding-right: 12px; padding-left: 12px; }
+          .cd-topbar, .cd-welcome, .cd-section-heading {
+            align-items: flex-start;
+            flex-direction: column;
+          }
+          .cd-welcome { padding: 21px; }
+          .cd-stats { grid-template-columns: 1fr; }
+          .cd-stat { display: flex; align-items: center; justify-content: space-between; }
+          .cd-stat strong { margin-top: 0; font-size: 22px; }
+          .cd-profile-grid, .cd-form-grid { grid-template-columns: 1fr; }
+          .cd-field-wide { grid-column: auto; }
+          .cd-order-heading, .cd-order-footer { align-items: flex-start; flex-direction: column; }
+          .cd-order-actions { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
+          .cd-order-actions .cd-button { flex: 1 1 auto; }
+          .cd-danger-zone { grid-template-columns: 1fr; }
+          .cd-panel { padding: 18px; }
+        }
+      `}</style>
+    </div>
+  );
+}
+
+function StatCard({ label, value, loading }) {
+  return (
+    <div className="cd-stat">
+      <span>{label}</span>
+      <strong>{loading ? "—" : value}</strong>
+    </div>
+  );
+}
+
+function FormField({
+  label,
+  name,
+  type = "text",
+  value,
+  onChange,
+  required = false,
+  minLength,
+  maxLength,
+}) {
+  return (
+    <label className="cd-field">
+      <span>{label}</span>
+      <input
+        name={name}
+        type={type}
+        value={value}
+        onChange={onChange}
+        required={required}
+        minLength={minLength}
+        maxLength={maxLength}
+      />
+    </label>
+  );
+}
+
+function ProfileValue({ label, value }) {
+  return (
+    <div className="cd-profile-value">
+      <span>{label}</span>
+      <strong>{value || "Not provided"}</strong>
+    </div>
+  );
+}

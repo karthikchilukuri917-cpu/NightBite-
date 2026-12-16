@@ -8,6 +8,8 @@ from app.db.models import Customer, CustomerAddress
 from app.services.customer_service import (
     create_customer,
     authenticate_customer,
+    hash_password,
+    verify_password,
 )
 
 from app.services.jwt_service import create_access_token
@@ -41,6 +43,11 @@ class CustomerRegister(BaseModel):
 class LoginRequest(BaseModel):
     email: str = Field(min_length=3)
     password: str = Field(min_length=1)
+
+
+class CustomerPasswordUpdate(BaseModel):
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=8, max_length=72)
 
 
 class CustomerProfileUpdate(BaseModel):
@@ -276,6 +283,51 @@ def update_customer_profile(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to update customer profile.",
+        )
+
+
+@router.put("/password")
+def update_customer_password(
+    data: CustomerPasswordUpdate,
+    customer: Customer = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+):
+    if not verify_password(
+        data.current_password,
+        customer.hashed_password,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect.",
+        )
+
+    if verify_password(
+        data.new_password,
+        customer.hashed_password,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be different from the current password.",
+        )
+
+    if len(data.new_password.encode("utf-8")) > 72:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be no more than 72 bytes.",
+        )
+
+    try:
+        customer.hashed_password = hash_password(data.new_password)
+        db.commit()
+
+        return {"message": "Password updated successfully."}
+
+    except Exception:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to update password.",
         )
 
 
