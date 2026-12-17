@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 
 import pytz
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -212,6 +212,63 @@ def restaurant_dashboard(
         },
         "orders": orders,
         "deals": deals,
+    }
+
+
+@router.get("/orders")
+def restaurant_order_history(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    restaurant: Restaurant = Depends(get_current_restaurant),
+    db: Session = Depends(get_db),
+):
+    base_query = db.query(Order).filter(
+        Order.restaurant_id == restaurant.id
+    )
+    total = base_query.count()
+    history_orders = (
+        base_query
+        .order_by(Order.created_at.desc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+    orders = [
+        {
+            "id": order.id,
+            "customer_id": order.customer_id,
+            "subtotal": order.subtotal,
+            "tax": order.tax,
+            "delivery_fee": order.delivery_fee,
+            "night_fee": order.night_fee,
+            "total_price": order.total_price,
+            "status": order.status,
+            "payment_method": order.payment_method,
+            "created_at": order.created_at,
+            "items": [
+                {
+                    "id": item.id,
+                    "surplus_id": item.surplus_id,
+                    "item_name": (
+                        item.surplus.item
+                        if item.surplus
+                        else f"Surplus Item #{item.surplus_id}"
+                    ),
+                    "quantity": item.quantity,
+                    "unit_price": item.unit_price,
+                    "subtotal": item.subtotal,
+                }
+                for item in order.items
+            ],
+        }
+        for order in history_orders
+    ]
+
+    return {
+        "total": total,
+        "skip": skip,
+        "limit": limit,
+        "orders": orders,
     }
 
 
