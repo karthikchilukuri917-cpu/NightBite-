@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   getRestaurantToken,
@@ -8,6 +8,7 @@ import {
 
 const API_URL =
   import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+const HISTORY_PAGE_SIZE = 10;
 
 export default function RestaurantDashboard() {
   const navigate = useNavigate();
@@ -25,6 +26,7 @@ export default function RestaurantDashboard() {
   // All-time order history
   const [showOrderHistory, setShowOrderHistory] = useState(false);
   const [historyOrders, setHistoryOrders] = useState([]);
+  const [selectedOrder, setSelectedOrder] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const [historySearch, setHistorySearch] = useState("");
@@ -32,8 +34,6 @@ export default function RestaurantDashboard() {
   const [historySkip, setHistorySkip] = useState(0);
   const [historyTotal, setHistoryTotal] = useState(0);
   const [historyHasMore, setHistoryHasMore] = useState(false);
-
-  const HISTORY_PAGE_SIZE = 10;
 
   const [orderActionError, setOrderActionError] = useState("");
   const [orderActionSuccess, setOrderActionSuccess] = useState("");
@@ -142,15 +142,32 @@ export default function RestaurantDashboard() {
     }
   };
 
-  const loadOrderHistory = async (skip = 0) => {
+  const loadOrderHistory = useCallback(async (
+    skip = 0,
+    searchValue = historySearch,
+    statusValue = historyStatus
+  ) => {
     if (!token) return;
 
     setHistoryLoading(true);
     setHistoryError("");
 
     try {
+      const params = new URLSearchParams({
+        skip: String(skip),
+        limit: String(HISTORY_PAGE_SIZE),
+      });
+
+      if (searchValue.trim()) {
+        params.set("search", searchValue.trim());
+      }
+
+      if (statusValue !== "ALL") {
+        params.set("status", statusValue);
+      }
+
       const response = await fetch(
-        `${API_URL}/restaurant/orders?skip=${skip}&limit=${HISTORY_PAGE_SIZE}`,
+        `${API_URL}/restaurant/orders?${params.toString()}`,
         {
           method: "GET",
           headers: {
@@ -179,13 +196,33 @@ export default function RestaurantDashboard() {
       setHistoryHasMore(Boolean(data.has_more));
     } catch (err) {
       console.error("Order history error:", err);
+
       setHistoryError(
         err.message || "Unable to load order history."
       );
     } finally {
       setHistoryLoading(false);
     }
-  };
+  }, [token, navigate, historySearch, historyStatus]);
+
+  useEffect(() => {
+    if (!showOrderHistory) return;
+
+    const timeout = setTimeout(() => {
+      loadOrderHistory(
+        0,
+        historySearch,
+        historyStatus
+      );
+    }, 400);
+
+    return () => clearTimeout(timeout);
+  }, [
+    historySearch,
+    historyStatus,
+    showOrderHistory,
+    loadOrderHistory,
+  ]);
 
   const updateOrderStatus = async (orderId, newStatus) => {
     if (!token) {
@@ -595,7 +632,6 @@ export default function RestaurantDashboard() {
               setHistorySearch("");
               setHistoryStatus("ALL");
               setHistorySkip(0);
-              loadOrderHistory(0);
             }}
           >
             <span style={styles.navIcon}>
@@ -743,6 +779,7 @@ export default function RestaurantDashboard() {
                 <input
                   type="search"
                   placeholder="Search order ID..."
+                  maxLength={30}
                   value={historySearch}
                   onChange={(event) => setHistorySearch(event.target.value)}
                 />
@@ -775,73 +812,71 @@ export default function RestaurantDashboard() {
               ) : (
                 <>
                   <div style={styles.orderList}>
-                    {historyOrders
-                      .filter((order) => {
-                        const matchesSearch = String(order.id)
-                          .includes(historySearch.trim());
+                    {historyOrders.map((order) => (
+                      <div key={order.id} style={styles.orderRow}>
+                        <div style={{ flex: 1 }}>
+                          <strong style={styles.orderId}>
+                            Order #{order.id}
+                          </strong>
 
-                        const matchesStatus =
-                          historyStatus === "ALL" ||
-                          order.status === historyStatus;
-
-                        return matchesSearch && matchesStatus;
-                      })
-                      .map((order) => (
-                        <div key={order.id} style={styles.orderRow}>
-                          <div style={{ flex: 1 }}>
-                            <strong style={styles.orderId}>
-                              Order #{order.id}
-                            </strong>
-
-                            <div style={styles.orderStatus}>
-                              {formatOrderStatus(order.status)}
-                            </div>
-
-                            <div style={styles.orderItems}>
-                              {order.items.map((item) => (
-                                <div key={item.id} style={styles.orderItem}>
-                                  {item.item_name} × {item.quantity}
-                                </div>
-                              ))}
-                            </div>
-
-                            <div style={{
-                              color: "#666",
-                              fontSize: "9px",
-                              marginTop: "8px",
-                            }}>
-                              {order.created_at
-                                ? new Date(order.created_at).toLocaleString("en-IN")
-                                : "Date unavailable"}
-                            </div>
+                          <div style={styles.orderStatus}>
+                            {formatOrderStatus(order.status)}
                           </div>
 
-                          <div style={{ textAlign: "right" }}>
-                            <div style={styles.orderAmount}>
-                              {formatCurrency(order.total_price)}
-                            </div>
+                          <div style={styles.orderItems}>
+                            {order.items.map((item) => (
+                              <div key={item.id} style={styles.orderItem}>
+                                {item.item_name} × {item.quantity}
+                              </div>
+                            ))}
+                          </div>
 
-                            <div style={{
-                              color: "#777",
-                              fontSize: "9px",
-                              marginTop: "5px",
-                            }}>
-                              {order.payment_method}
-                            </div>
+                          <div style={{
+                            color: "#666",
+                            fontSize: "9px",
+                            marginTop: "8px",
+                          }}>
+                            {order.created_at
+                              ? new Date(order.created_at).toLocaleString("en-IN")
+                              : "Date unavailable"}
                           </div>
                         </div>
-                      ))}
 
-                    {historyOrders.filter((order) => {
-                      const matchesSearch = String(order.id)
-                        .includes(historySearch.trim());
+                        <div style={{ textAlign: "right" }}>
+                          <div style={styles.orderAmount}>
+                            {formatCurrency(order.total_price)}
+                          </div>
 
-                      const matchesStatus =
-                        historyStatus === "ALL" ||
-                        order.status === historyStatus;
+                          <div style={{
+                            color: "#777",
+                            fontSize: "9px",
+                            marginTop: "5px",
+                          }}>
+                            {order.payment_method}
+                          </div>
 
-                      return matchesSearch && matchesStatus;
-                    }).length === 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedOrder(order)}
+                            style={{
+                              marginTop: "12px",
+                              padding: "8px 14px",
+                              background: "transparent",
+                              border: "1px solid #c6a15b",
+                              borderRadius: "6px",
+                              color: "#c6a15b",
+                              cursor: "pointer",
+                              fontSize: "11px",
+                              fontWeight: 600,
+                            }}
+                          >
+                            View Details
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+
+                    {historyOrders.length === 0 && (
                       <div style={styles.emptyState}>
                         <h3 style={styles.emptyTitle}>
                           No matching orders
@@ -1654,6 +1689,175 @@ export default function RestaurantDashboard() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {selectedOrder && (
+        <div
+          onClick={() => setSelectedOrder(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1000,
+            background: "rgba(0,0,0,0.85)",
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            padding: "20px",
+            overflowY: "auto",
+          }}
+        >
+          <div
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              width: "100%",
+              maxWidth: "650px",
+              maxHeight: "90vh",
+              overflowY: "auto",
+              background: "#111",
+              border: "1px solid #9b814d",
+              borderRadius: "14px",
+              padding: "24px",
+              color: "#eee",
+            }}
+          >
+            {/* HEADER */}
+            <div style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              marginBottom: "22px",
+            }}>
+              <div>
+                <h2 style={{ margin: 0, color: "#d6b56d" }}>
+                  Order #{selectedOrder.id}
+                </h2>
+                <p style={{ color: "#888", fontSize: "12px" }}>
+                  {selectedOrder.created_at
+                    ? new Date(selectedOrder.created_at).toLocaleString("en-IN")
+                    : "Date unavailable"}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedOrder(null)}
+                style={{
+                  background: "transparent",
+                  border: "1px solid #555",
+                  color: "#fff",
+                  borderRadius: "6px",
+                  padding: "7px 12px",
+                  cursor: "pointer",
+                }}
+              >
+                Close ×
+              </button>
+            </div>
+
+            {/* STATUS */}
+            <div style={detailSectionStyle}>
+              <h3 style={detailHeadingStyle}>Order Status</h3>
+              <span style={{
+                color: "#d6b56d",
+                fontWeight: 700,
+              }}>
+                {formatOrderStatus(selectedOrder.status)}
+              </span>
+            </div>
+
+            {/* CUSTOMER */}
+            <div style={detailSectionStyle}>
+              <h3 style={detailHeadingStyle}>Customer Information</h3>
+
+              <p>Name: {selectedOrder.customer?.name || "Not available"}</p>
+              <p>Email: {selectedOrder.customer?.email || "Not available"}</p>
+              <p>Mobile: {selectedOrder.customer?.mobile || "Not available"}</p>
+              <p>Address: {selectedOrder.customer?.address || "Not available"}</p>
+            </div>
+
+            {/* ITEMS */}
+            <div style={detailSectionStyle}>
+              <h3 style={detailHeadingStyle}>Ordered Items</h3>
+
+              {selectedOrder.items?.length > 0 ? (
+                selectedOrder.items.map((item) => (
+                  <div
+                    key={item.id}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      gap: "12px",
+                      padding: "12px 0",
+                      borderBottom: "1px solid #292929",
+                    }}
+                  >
+                    <div>
+                      <strong>{item.item_name}</strong>
+                      <p style={{ color: "#888", fontSize: "12px" }}>
+                        {item.quantity} × {formatCurrency(item.unit_price)}
+                      </p>
+                    </div>
+
+                    <strong>
+                      {formatCurrency(item.subtotal)}
+                    </strong>
+                  </div>
+                ))
+              ) : (
+                <p style={{ color: "#888" }}>No item details available.</p>
+              )}
+            </div>
+
+            {/* PAYMENT */}
+            <div style={detailSectionStyle}>
+              <h3 style={detailHeadingStyle}>Payment Information</h3>
+
+              <p>
+                Payment Method: {selectedOrder.payment_method || "Not available"}
+              </p>
+
+              <div style={{
+                borderTop: "1px solid #333",
+                paddingTop: "12px",
+                marginTop: "12px",
+              }}>
+                {[
+                  ["Subtotal", selectedOrder.subtotal],
+                  ["Tax", selectedOrder.tax],
+                  ["Delivery Fee", selectedOrder.delivery_fee],
+                  ["Night Fee", selectedOrder.night_fee],
+                ].map(([label, amount]) => (
+                  <div
+                    key={label}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      margin: "9px 0",
+                      color: "#aaa",
+                    }}
+                  >
+                    <span>{label}</span>
+                    <span>{formatCurrency(amount ?? 0)}</span>
+                  </div>
+                ))}
+
+                <div style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  borderTop: "1px solid #555",
+                  paddingTop: "14px",
+                  marginTop: "14px",
+                  fontSize: "18px",
+                  fontWeight: 700,
+                  color: "#d6b56d",
+                }}>
+                  <span>Total</span>
+                  <span>{formatCurrency(selectedOrder.total_price)}</span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -2731,3 +2935,20 @@ if (!document.head.querySelector(
 
   document.head.appendChild(responsiveStyle);
 }
+
+const detailSectionStyle = {
+  background: "#181818",
+  border: "1px solid #292929",
+  borderRadius: "9px",
+  padding: "16px",
+  marginBottom: "16px",
+  fontSize: "13px",
+  lineHeight: 1.6,
+};
+
+const detailHeadingStyle = {
+  color: "#d6b56d",
+  fontSize: "14px",
+  marginTop: 0,
+  marginBottom: "12px",
+};

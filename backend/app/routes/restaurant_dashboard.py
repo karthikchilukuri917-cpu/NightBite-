@@ -263,6 +263,28 @@ def restaurant_order_history(
         {
             "id": order.id,
             "customer_id": order.customer_id,
+            "customer": {
+                "name": (
+                    order.customer.name
+                    if order.customer
+                    else "Unknown Customer"
+                ),
+                "email": (
+                    order.customer.email
+                    if order.customer
+                    else None
+                ),
+                "mobile": (
+                    order.customer.mobile
+                    if order.customer
+                    else None
+                ),
+                "address": (
+                    order.customer.address
+                    if order.customer
+                    else None
+                ),
+            },
             "subtotal": order.subtotal,
             "tax": order.tax,
             "delivery_fee": order.delivery_fee,
