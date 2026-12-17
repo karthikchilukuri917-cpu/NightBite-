@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AddressManager from "../components/AddressManager";
 import {
@@ -201,6 +201,8 @@ export default function CustomerDashboard() {
   const [profile, setProfile] = useState(null);
   const [profileForm, setProfileForm] = useState({ ...EMPTY_PROFILE });
   const [orders, setOrders] = useState([]);
+  const previousOrderStatuses = useRef({});
+  const [orderStatusNotice, setOrderStatusNotice] = useState("");
   const [profileLoading, setProfileLoading] = useState(true);
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [profileError, setProfileError] = useState("");
@@ -280,6 +282,32 @@ export default function CustomerDashboard() {
         throw new Error("Invalid order data received from the server.");
       }
 
+      const currentStatuses = {};
+
+      data.forEach((order) => {
+        const orderId = String(order.id);
+        const currentStatus = getOrderStatus(order);
+        const previousStatus = previousOrderStatuses.current[orderId];
+
+        currentStatuses[orderId] = currentStatus;
+
+        // Notify only when an already-loaded order changes status.
+        if (previousStatus && previousStatus !== currentStatus) {
+          const messages = {
+            ACCEPTED: `Order #${order.id} has been accepted by the restaurant.`,
+            PREPARING: `Order #${order.id} is now being prepared.`,
+            OUT_FOR_DELIVERY: `Order #${order.id} is out for delivery!`,
+            DELIVERED: `Order #${order.id} has been delivered.`,
+            CANCELLED: `Order #${order.id} was cancelled.`,
+          };
+
+          if (messages[currentStatus]) {
+            setOrderStatusNotice(messages[currentStatus]);
+          }
+        }
+      });
+
+      previousOrderStatuses.current = currentStatuses;
       setOrders(data);
     } catch (error) {
       setOrdersError(error.message || "Unable to load your orders.");
@@ -301,16 +329,14 @@ export default function CustomerDashboard() {
   }, [loadOrders, loadProfile, navigate]);
 
   useEffect(() => {
-    if (section !== "active") return;
-
     const refreshInterval = setInterval(() => {
       if (document.visibilityState === "visible") {
         loadOrders(true);
       }
-    }, 10000);
+    }, 5000);
 
     return () => clearInterval(refreshInterval);
-  }, [section, loadOrders]);
+  }, [loadOrders]);
 
   const activeOrders = useMemo(
     () => orders.filter(isActiveOrder),
@@ -320,6 +346,15 @@ export default function CustomerDashboard() {
     () => orders.filter((order) => getOrderStatus(order) === "DELIVERED"),
     [orders]
   );
+  const recentActivity = useMemo(() => {
+    return [...orders]
+      .sort(
+        (a, b) =>
+          new Date(b.created_at || 0) -
+          new Date(a.created_at || 0)
+      )
+      .slice(0, 5);
+  }, [orders]);
   const totalSpent = useMemo(
     () =>
       orders
@@ -702,6 +737,18 @@ export default function CustomerDashboard() {
           </header>
 
           {notice && <div className="cd-alert cd-alert-success">{notice}</div>}
+          {orderStatusNotice && (
+            <div className="cd-alert cd-alert-success cd-order-status-notice" role="status">
+              <span>{orderStatusNotice}</span>
+              <button
+                type="button"
+                onClick={() => setOrderStatusNotice("")}
+                aria-label="Dismiss notification"
+              >
+                ×
+              </button>
+            </div>
+          )}
           {actionError && (
             <div className="cd-alert cd-alert-error">{actionError}</div>
           )}
@@ -776,6 +823,58 @@ export default function CustomerDashboard() {
                 </button>
               </div>
               {renderOrders()}
+
+              <div className="cd-activity-panel">
+                <div className="cd-section-heading">
+                  <div>
+                    <p className="cd-eyebrow">YOUR ORDER HISTORY</p>
+                    <h2>Recent Activity</h2>
+                  </div>
+                </div>
+
+                {ordersLoading && recentActivity.length === 0 ? (
+                  <p className="cd-muted">Loading recent activity...</p>
+                ) : recentActivity.length === 0 ? (
+                  <p className="cd-muted">
+                    Your recent activity will appear here after your first order.
+                  </p>
+                ) : (
+                  <div className="cd-activity-list">
+                    {recentActivity.map((order) => {
+                      const status = getOrderStatus(order);
+
+                      return (
+                        <div className="cd-activity-item" key={order.id}>
+                          <div className="cd-activity-icon">
+                            {status === "DELIVERED"
+                              ? "✓"
+                              : status === "CANCELLED"
+                                ? "×"
+                                : "↗"}
+                          </div>
+
+                          <div className="cd-activity-details">
+                            <strong>Order #{order.id}</strong>
+                            <span>
+                              {order.restaurant_name ||
+                                `Restaurant #${order.restaurant_id}`}
+                            </span>
+                            <small>
+                              Placed: {formatDate(order.created_at)}
+                            </small>
+                          </div>
+
+                          <span
+                            className={`cd-status cd-status-${status.toLowerCase()}`}
+                          >
+                            {formatStatus(status)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </section>
           )}
 
@@ -1332,6 +1431,77 @@ export default function CustomerDashboard() {
         }
         .cd-order-list { display: grid; gap: 14px; }
         .cd-order-card { padding: 20px; }
+        /* Recent Activity */
+        .cd-activity-panel {
+          padding: 22px;
+          border: 1px solid rgba(198,164,90,.2);
+          border-radius: 18px;
+          background: linear-gradient(
+            135deg,
+            rgba(24,23,20,.96),
+            rgba(13,13,12,.96)
+          );
+        }
+
+        .cd-activity-list {
+          display: grid;
+          gap: 0;
+          margin-top: 18px;
+        }
+
+        .cd-activity-item {
+          display: flex;
+          align-items: center;
+          gap: 14px;
+          padding: 16px 0;
+          border-bottom: 1px solid rgba(255,255,255,.07);
+        }
+
+        .cd-activity-item:last-child {
+          border-bottom: none;
+        }
+
+        .cd-activity-icon {
+          width: 38px;
+          height: 38px;
+          flex-shrink: 0;
+          display: grid;
+          place-items: center;
+          border: 1px solid rgba(198,164,90,.3);
+          border-radius: 50%;
+          background: rgba(198,164,90,.1);
+          color: #e6ca82;
+          font-weight: 800;
+        }
+
+        .cd-activity-details {
+          flex: 1;
+          min-width: 0;
+          display: grid;
+          gap: 4px;
+        }
+
+        .cd-activity-details strong {
+          color: #eee;
+          font-size: 14px;
+        }
+
+        .cd-activity-details span,
+        .cd-activity-details small {
+          color: #99958a;
+          font-size: 12px;
+        }
+
+        @media (max-width: 600px) {
+          .cd-activity-item {
+            flex-wrap: wrap;
+          }
+
+          .cd-activity-item > .cd-status {
+            margin-left: 52px;
+          }
+        }
+
         .cd-order-heading, .cd-order-footer, .cd-order-actions {
           display: flex;
           align-items: center;
@@ -1519,6 +1689,24 @@ export default function CustomerDashboard() {
         }
         .cd-alert-error { border-color: rgba(211,139,128,.35); color: #edaaa0; background: rgba(211,139,128,.08); }
         .cd-alert-success { border-color: rgba(105,180,118,.35); color: #b7d5a9; background: rgba(105,180,118,.08); }
+        .cd-order-status-notice {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          border-color: rgba(198,164,90,.4);
+          background: rgba(198,164,90,.12);
+          color: #e6ca82;
+        }
+
+        .cd-order-status-notice button {
+          border: none;
+          background: transparent;
+          color: #e6ca82;
+          font-size: 22px;
+          cursor: pointer;
+        }
+
         .cd-profile-grid {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
