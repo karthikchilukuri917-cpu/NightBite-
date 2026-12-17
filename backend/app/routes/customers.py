@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, status, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+import re
 from sqlalchemy.orm import Session
 
 from app.db.deps import get_db
@@ -55,6 +56,48 @@ class CustomerProfileUpdate(BaseModel):
     email: str = Field(min_length=3, max_length=255)
     mobile: str | None = Field(default=None, max_length=30)
     address: str | None = Field(default=None, max_length=500)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Name cannot be empty.")
+        return value
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value):
+        value = value.strip().lower()
+        email_pattern = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+        if not re.match(email_pattern, value):
+            raise ValueError("Please enter a valid email address.")
+        return value
+
+    @field_validator("mobile")
+    @classmethod
+    def validate_mobile(cls, value):
+        if value is None or not value.strip():
+            return None
+
+        value = value.strip()
+        if not re.fullmatch(r"[0-9+\s()-]+", value):
+            raise ValueError("Mobile number contains invalid characters.")
+
+        digit_count = len(re.sub(r"\D", "", value))
+        if not 7 <= digit_count <= 15:
+            raise ValueError("Mobile number must contain 7 to 15 digits.")
+
+        return value
+
+    @field_validator("address")
+    @classmethod
+    def validate_address(cls, value):
+        if value is None:
+            return None
+
+        value = value.strip()
+        return value or None
 
 
 class CustomerLocationUpdate(BaseModel):
