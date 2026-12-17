@@ -52,11 +52,13 @@ export default function RestaurantDashboard() {
      LOAD DASHBOARD
   ------------------------------------------------------- */
 
-  const loadDashboard = async () => {
+  const loadDashboard = async (silent = false) => {
     if (!token) return;
 
-    setLoading(true);
-    setError("");
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
 
     try {
       const response = await fetch(
@@ -109,12 +111,16 @@ export default function RestaurantDashboard() {
       }
     } catch (err) {
       console.error("Dashboard error:", err);
-      setError(
-        err.message ||
+      if (!silent) {
+        setError(
+          err.message ||
           "Something went wrong while loading the dashboard."
-      );
+        );
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   };
 
@@ -146,15 +152,19 @@ export default function RestaurantDashboard() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.detail || "Unable to update order.");
+        throw new Error(
+          data.detail || "Unable to update order status."
+        );
       }
 
-      await loadDashboard();
+      await loadDashboard(true);
 
       setOrderActionSuccess(
         `Order #${orderId} updated to ${newStatus.replaceAll("_", " ")}.`
       );
     } catch (err) {
+      console.error("Order status update error:", err);
+
       setOrderActionError(
         err.message || "Unable to update order status."
       );
@@ -165,6 +175,19 @@ export default function RestaurantDashboard() {
 
   useEffect(() => {
     loadDashboard();
+  }, []);
+
+  // Automatically refresh dashboard data every 10 seconds.
+  useEffect(() => {
+    const refreshInterval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadDashboard(true);
+      }
+    }, 10000);
+
+    return () => {
+      clearInterval(refreshInterval);
+    };
   }, []);
 
   /* -------------------------------------------------------
@@ -412,6 +435,19 @@ export default function RestaurantDashboard() {
     return String(status)
       .replaceAll("_", " ")
       .toUpperCase();
+  };
+
+  const getOrderProgress = (status) => {
+    const progressMap = {
+      PLACED: 1,
+      PAID: 1,
+      ACCEPTED: 2,
+      PREPARING: 3,
+      OUT_FOR_DELIVERY: 4,
+      DELIVERED: 5,
+    };
+
+    return progressMap[status] || 0;
   };
 
   /* -------------------------------------------------------
@@ -784,6 +820,39 @@ export default function RestaurantDashboard() {
                             order.status
                           )}
                         </div>
+
+                        {order.status === "CANCELLED" ? (
+                          <div
+                            style={{
+                              marginTop: "8px",
+                              color: "#E4877F",
+                              fontSize: "9px",
+                            }}
+                          >
+                            Order Cancelled
+                          </div>
+                        ) : (
+                          <div
+                            style={{
+                              marginTop: "9px",
+                              width: "150px",
+                              height: "4px",
+                              borderRadius: "10px",
+                              background: "#292929",
+                              overflow: "hidden",
+                            }}
+                          >
+                            <div
+                              style={{
+                                width: `${(getOrderProgress(order.status) / 5) * 100}%`,
+                                height: "100%",
+                                borderRadius: "10px",
+                                background: "#C9A96E",
+                                transition: "width 0.3s ease",
+                              }}
+                            />
+                          </div>
+                        )}
 
                         <div style={styles.orderItems}>
                           {(order.items || []).map((item) => (
