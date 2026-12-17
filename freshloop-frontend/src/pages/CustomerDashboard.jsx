@@ -203,6 +203,7 @@ export default function CustomerDashboard() {
   const [orders, setOrders] = useState([]);
   const [orderSearch, setOrderSearch] = useState("");
   const [orderFilter, setOrderFilter] = useState("ALL");
+  const [orderSort, setOrderSort] = useState("NEWEST");
   const previousOrderStatuses = useRef({});
   const [orderStatusNotice, setOrderStatusNotice] = useState("");
   const [profileLoading, setProfileLoading] = useState(true);
@@ -412,8 +413,43 @@ export default function CustomerDashboard() {
       }
     }
 
-    return result;
-  }, [section, activeOrders, orders, orderFilter, orderSearch]);
+    const sortedResult = [...result];
+
+    switch (orderSort) {
+      case "OLDEST":
+        sortedResult.sort(
+          (a, b) =>
+            new Date(a.created_at || 0) -
+            new Date(b.created_at || 0)
+        );
+        break;
+
+      case "PRICE_HIGH":
+        sortedResult.sort(
+          (a, b) =>
+            Number(b.total_price || 0) -
+            Number(a.total_price || 0)
+        );
+        break;
+
+      case "PRICE_LOW":
+        sortedResult.sort(
+          (a, b) =>
+            Number(a.total_price || 0) -
+            Number(b.total_price || 0)
+        );
+        break;
+
+      default:
+        sortedResult.sort(
+          (a, b) =>
+            new Date(b.created_at || 0) -
+            new Date(a.created_at || 0)
+        );
+    }
+
+    return sortedResult;
+  }, [section, activeOrders, orders, orderFilter, orderSearch, orderSort]);
 
   const saveProfile = async (event) => {
     event.preventDefault();
@@ -1069,6 +1105,17 @@ export default function CustomerDashboard() {
                       <option value="OUT_FOR_DELIVERY">Out for Delivery</option>
                       <option value="DELIVERED">Delivered</option>
                       <option value="CANCELLED">Cancelled</option>
+                    </select>
+
+                    <select
+                      value={orderSort}
+                      onChange={(event) => setOrderSort(event.target.value)}
+                      aria-label="Sort orders"
+                    >
+                      <option value="NEWEST">Newest First</option>
+                      <option value="OLDEST">Oldest First</option>
+                      <option value="PRICE_HIGH">Highest Amount</option>
+                      <option value="PRICE_LOW">Lowest Amount</option>
                     </select>
                   </div>
                   <button

@@ -20,6 +20,8 @@ export default function RestaurantDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
+  const [orderSearch, setOrderSearch] = useState("");
+  const [orderStatusFilter, setOrderStatusFilter] = useState("ALL");
   const [orderActionError, setOrderActionError] = useState("");
   const [orderActionSuccess, setOrderActionSuccess] = useState("");
 
@@ -398,6 +400,23 @@ export default function RestaurantDashboard() {
   const stats = dashboard?.stats || {};
 
   const orders = dashboard?.orders || [];
+  const filteredOrders = orders.filter((order) => {
+    const matchesSearch = String(order.id)
+      .toLowerCase()
+      .includes(orderSearch.trim().toLowerCase());
+
+    const status = String(order.status || "").toUpperCase();
+
+    let matchesStatus = true;
+
+    if (orderStatusFilter === "ACTIVE") {
+      matchesStatus = !["DELIVERED", "CANCELLED"].includes(status);
+    } else if (orderStatusFilter !== "ALL") {
+      matchesStatus = status === orderStatusFilter;
+    }
+
+    return matchesSearch && matchesStatus;
+  });
   const deals = dashboard?.deals || [];
 
   const activeDeals =
@@ -761,6 +780,30 @@ export default function RestaurantDashboard() {
                 </p>
               </div>
 
+              <div className="restaurant-order-filters">
+                <input
+                  type="search"
+                  placeholder="Search order ID..."
+                  value={orderSearch}
+                  onChange={(event) => setOrderSearch(event.target.value)}
+                />
+
+                <select
+                  value={orderStatusFilter}
+                  onChange={(event) => setOrderStatusFilter(event.target.value)}
+                >
+                  <option value="ALL">All Orders</option>
+                  <option value="ACTIVE">Active Orders</option>
+                  <option value="PLACED">Placed</option>
+                  <option value="PAID">Paid</option>
+                  <option value="ACCEPTED">Accepted</option>
+                  <option value="PREPARING">Preparing</option>
+                  <option value="OUT_FOR_DELIVERY">Out for Delivery</option>
+                  <option value="DELIVERED">Delivered</option>
+                  <option value="CANCELLED">Cancelled</option>
+                </select>
+              </div>
+
               <button
                 type="button"
                 style={styles.textButton}
@@ -793,9 +836,19 @@ export default function RestaurantDashboard() {
                   will appear here.
                 </p>
               </div>
+            ) : filteredOrders.length === 0 ? (
+              <div style={styles.emptyState}>
+                <h4 style={styles.emptyTitle}>
+                  No matching orders
+                </h4>
+
+                <p style={styles.emptyText}>
+                  Try changing your search or status filter.
+                </p>
+              </div>
             ) : (
               <div style={styles.orderList}>
-                {orders
+                {filteredOrders
                   .slice(0, 5)
                   .map((order) => (
                     <div
@@ -2279,6 +2332,38 @@ const styles = {
 const responsiveStyle = document.createElement("style");
 
 responsiveStyle.innerHTML = `
+  .restaurant-order-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 16px 0;
+  }
+
+  .restaurant-order-filters input,
+  .restaurant-order-filters select {
+    min-height: 40px;
+    padding: 9px 12px;
+    border: 1px solid rgba(201,169,110,.3);
+    border-radius: 8px;
+    background: #151515;
+    color: #eee;
+    outline: none;
+  }
+
+  .restaurant-order-filters input {
+    flex: 1;
+    min-width: 150px;
+  }
+
+  .restaurant-order-filters select {
+    cursor: pointer;
+  }
+
+  .restaurant-order-filters input:focus,
+  .restaurant-order-filters select:focus {
+    border-color: #c9a96e;
+  }
+
   @media (max-width: 1050px) {
     .nightbite-dashboard-sidebar {
       width: 210px !important;
@@ -2327,6 +2412,16 @@ responsiveStyle.innerHTML = `
   }
 
   @media (max-width: 600px) {
+    .restaurant-order-filters {
+      flex-direction: column;
+    }
+
+    .restaurant-order-filters input,
+    .restaurant-order-filters select {
+      width: 100%;
+      box-sizing: border-box;
+    }
+
     .nightbite-dashboard-main {
       padding: 18px !important;
     }
