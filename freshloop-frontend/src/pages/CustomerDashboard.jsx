@@ -201,6 +201,8 @@ export default function CustomerDashboard() {
   const [profile, setProfile] = useState(null);
   const [profileForm, setProfileForm] = useState({ ...EMPTY_PROFILE });
   const [orders, setOrders] = useState([]);
+  const [orderSearch, setOrderSearch] = useState("");
+  const [orderFilter, setOrderFilter] = useState("ALL");
   const previousOrderStatuses = useRef({});
   const [orderStatusNotice, setOrderStatusNotice] = useState("");
   const [profileLoading, setProfileLoading] = useState(true);
@@ -346,6 +348,16 @@ export default function CustomerDashboard() {
     () => orders.filter((order) => getOrderStatus(order) === "DELIVERED"),
     [orders]
   );
+  const cancelledOrders = useMemo(
+    () => orders.filter((order) => getOrderStatus(order) === "CANCELLED"),
+    [orders]
+  );
+  const orderSummary = useMemo(() => ({
+    total: orders.length,
+    active: activeOrders.length,
+    delivered: deliveredOrders.length,
+    cancelled: cancelledOrders.length,
+  }), [orders, activeOrders, deliveredOrders, cancelledOrders]);
   const recentActivity = useMemo(() => {
     return [...orders]
       .sort(
@@ -366,12 +378,42 @@ export default function CustomerDashboard() {
         ),
     [orders]
   );
-  const displayedOrders =
-    section === "active"
-      ? activeOrders
-      : section === "overview"
-        ? orders.slice(0, 3)
-        : orders;
+  const displayedOrders = useMemo(() => {
+    let result =
+      section === "active"
+        ? activeOrders
+        : section === "overview"
+          ? orders.slice(0, 3)
+          : orders;
+
+    if (section === "orders") {
+      if (orderFilter === "ACTIVE") {
+        result = result.filter(isActiveOrder);
+      } else if (orderFilter === "DELIVERED") {
+        result = result.filter(
+          (order) => getOrderStatus(order) === "DELIVERED"
+        );
+      } else if (orderFilter === "CANCELLED") {
+        result = result.filter(
+          (order) => getOrderStatus(order) === "CANCELLED"
+        );
+      } else if (orderFilter !== "ALL") {
+        result = result.filter(
+          (order) => getOrderStatus(order) === orderFilter
+        );
+      }
+
+      const query = orderSearch.trim().toLowerCase();
+
+      if (query) {
+        result = result.filter((order) =>
+          String(order.id).toLowerCase().includes(query)
+        );
+      }
+    }
+
+    return result;
+  }, [section, activeOrders, orders, orderFilter, orderSearch]);
 
   const saveProfile = async (event) => {
     event.preventDefault();
@@ -1004,6 +1046,31 @@ export default function CustomerDashboard() {
                     <p className="cd-eyebrow">ORDER HISTORY</p>
                     <h2>My Orders</h2>
                   </div>
+                  <div className="cd-order-filters">
+                    <input
+                      type="search"
+                      placeholder="Search by order ID..."
+                      value={orderSearch}
+                      onChange={(event) => setOrderSearch(event.target.value)}
+                      aria-label="Search orders by order ID"
+                    />
+
+                    <select
+                      value={orderFilter}
+                      onChange={(event) => setOrderFilter(event.target.value)}
+                      aria-label="Filter orders by status"
+                    >
+                      <option value="ALL">All Orders</option>
+                      <option value="ACTIVE">Active Orders</option>
+                      <option value="PLACED">Placed</option>
+                      <option value="PAID">Paid</option>
+                      <option value="ACCEPTED">Accepted</option>
+                      <option value="PREPARING">Preparing</option>
+                      <option value="OUT_FOR_DELIVERY">Out for Delivery</option>
+                      <option value="DELIVERED">Delivered</option>
+                      <option value="CANCELLED">Cancelled</option>
+                    </select>
+                  </div>
                   <button
                     type="button"
                     className="cd-button cd-button-secondary"
@@ -1031,6 +1098,29 @@ export default function CustomerDashboard() {
                   >
                     {ordersLoading ? "Refreshing..." : "Refresh"}
                   </button>
+                </div>
+              )}
+              {section === "orders" && (
+                <div className="cd-order-summary">
+                  <div>
+                    <span>Total</span>
+                    <strong>{orderSummary.total}</strong>
+                  </div>
+
+                  <div>
+                    <span>Active</span>
+                    <strong>{orderSummary.active}</strong>
+                  </div>
+
+                  <div>
+                    <span>Delivered</span>
+                    <strong>{orderSummary.delivered}</strong>
+                  </div>
+
+                  <div>
+                    <span>Cancelled</span>
+                    <strong>{orderSummary.cancelled}</strong>
+                  </div>
                 </div>
               )}
               {renderOrders()}
@@ -1787,6 +1877,59 @@ export default function CustomerDashboard() {
         .cd-password-panel .cd-section-heading { margin-bottom: 18px; }
         .cd-password-panel .cd-form { margin-top: 0; }
         .cd-danger-zone { grid-template-columns: 1fr auto; align-items: center; }
+        .cd-order-summary {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 12px;
+        }
+        .cd-order-summary > div {
+          display: grid;
+          gap: 8px;
+          padding: 16px;
+          border: 1px solid rgba(198,164,90,.2);
+          border-radius: 12px;
+          background: rgba(198,164,90,.06);
+        }
+        .cd-order-summary span {
+          color: #99958a;
+          font-size: 12px;
+        }
+        .cd-order-summary strong {
+          color: #e6ca82;
+          font-size: 23px;
+        }
+        /* Customer Order History filters */
+        .cd-order-filters {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          flex-wrap: wrap;
+          margin-bottom: 6px;
+        }
+        .cd-order-filters input,
+        .cd-order-filters select {
+          min-height: 44px;
+          padding: 10px 14px;
+          border: 1px solid rgba(198,164,90,.3);
+          border-radius: 10px;
+          outline: none;
+          background: #151512;
+          color: #eee;
+          font: inherit;
+        }
+        .cd-order-filters input {
+          flex: 1;
+          min-width: 200px;
+        }
+        .cd-order-filters select {
+          min-width: 180px;
+          cursor: pointer;
+        }
+        .cd-order-filters input:focus,
+        .cd-order-filters select:focus {
+          border-color: #c6a45a;
+          box-shadow: 0 0 0 2px rgba(198,164,90,.12);
+        }
         @media (max-width: 900px) {
           .cd-page { padding: 96px 16px 36px; }
           .cd-layout { grid-template-columns: 1fr; gap: 16px; }
@@ -1803,6 +1946,18 @@ export default function CustomerDashboard() {
         }
         @media (max-width: 600px) {
           .cd-page { padding-right: 12px; padding-left: 12px; }
+          .cd-order-summary {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+          .cd-order-filters {
+            flex-direction: column;
+            align-items: stretch;
+          }
+          .cd-order-filters input,
+          .cd-order-filters select {
+            width: 100%;
+            box-sizing: border-box;
+          }
           .cd-topbar, .cd-welcome, .cd-section-heading {
             align-items: flex-start;
             flex-direction: column;
