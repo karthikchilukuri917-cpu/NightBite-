@@ -66,6 +66,27 @@ function formatStatus(status) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+const ORDER_STEPS = [
+  "Order Placed",
+  "Order Accepted",
+  "Preparing Food",
+  "Out for Delivery",
+  "Delivered",
+];
+
+const ORDER_PROGRESS = {
+  PLACED: 1,
+  PAID: 1,
+  ACCEPTED: 2,
+  PREPARING: 3,
+  OUT_FOR_DELIVERY: 4,
+  DELIVERED: 5,
+};
+
+function getOrderProgress(status) {
+  return ORDER_PROGRESS[status] || 0;
+}
+
 function formatDate(value) {
   if (!value) return "Date unavailable";
 
