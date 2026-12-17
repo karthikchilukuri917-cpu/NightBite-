@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { getCustomerToken } from "../utils/session";
 
 const API_URL = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 
@@ -19,7 +20,7 @@ const EMPTY_ADDRESS = {
 };
 
 function getToken() {
-  return (localStorage.getItem("token") || "")
+  return (getCustomerToken() || "")
     .replace(/^Bearer\s+/i, "")
     .trim();
 }

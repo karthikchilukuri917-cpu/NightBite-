@@ -94,23 +94,6 @@ export default function LandingPage() {
   const [clockText, setClockText] = useState("");
   const [isKitchenLive, setIsKitchenLive] = useState(true);
 
-  // Preserve automatic role-based redirect
-  useEffect(() => {
-    let user = null;
-    try {
-      user = JSON.parse(localStorage.getItem("user") || "null");
-    } catch {
-      user = null;
-    }
-
-    if (!user) return;
-    if (user.role === "restaurant") {
-      navigate("/restaurant/dashboard", { replace: true });
-    } else if (user.role === "customer") {
-      navigate("/restaurants", { replace: true });
-    }
-  }, [navigate]);
-
   // Live clock & Night Kitchen status
   useEffect(() => {
     const updateClock = () => {

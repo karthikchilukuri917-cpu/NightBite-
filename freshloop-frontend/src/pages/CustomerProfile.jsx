@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+  getCustomerToken,
+  getCustomerUser,
+  clearCustomerSession,
+} from "../utils/session";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
@@ -31,7 +36,7 @@ export default function CustomerProfile() {
   }, []);
 
   const loadProfile = async () => {
-    const token = localStorage.getItem("token");
+    const token = getCustomerToken();
 
     if (!token) {
       navigate("/login");
@@ -62,13 +67,16 @@ export default function CustomerProfile() {
         address: data.address || "",
       });
 
-      localStorage.setItem("user", JSON.stringify({
-        ...JSON.parse(localStorage.getItem("user") || "{}"),
-        name: data.name,
-        email: data.email,
-        mobile: data.mobile,
-        role: "customer",
-      }));
+      localStorage.setItem(
+        "customer_user",
+        JSON.stringify({
+          ...(getCustomerUser() || {}),
+          name: data.name,
+          email: data.email,
+          mobile: data.mobile,
+          role: "customer",
+        })
+      );
     } catch (err) {
       setError(err.message);
     } finally {
@@ -95,7 +103,7 @@ export default function CustomerProfile() {
   };
 
   const handleSave = async () => {
-    const token = localStorage.getItem("token");
+    const token = getCustomerToken();
 
     try {
       setSaving(true);
@@ -125,13 +133,16 @@ export default function CustomerProfile() {
         address: data.address || "",
       });
 
-      localStorage.setItem("user", JSON.stringify({
-        ...JSON.parse(localStorage.getItem("user") || "{}"),
-        name: data.name,
-        email: data.email,
-        mobile: data.mobile,
-        role: "customer",
-      }));
+      localStorage.setItem(
+        "customer_user",
+        JSON.stringify({
+          ...(getCustomerUser() || {}),
+          name: data.name,
+          email: data.email,
+          mobile: data.mobile,
+          role: "customer",
+        })
+      );
 
       setEditing(false);
       setSuccess("Profile updated successfully.");
@@ -143,8 +154,7 @@ export default function CustomerProfile() {
   };
 
   const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+    clearCustomerSession();
     localStorage.removeItem("name");
     localStorage.removeItem("userType");
     localStorage.removeItem("cart");
