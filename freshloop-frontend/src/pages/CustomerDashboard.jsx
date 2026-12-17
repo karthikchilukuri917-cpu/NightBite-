@@ -116,6 +116,39 @@ function OrderCard({ order, onTrack, onOrderAgain, reordering }) {
         </span>
       </div>
 
+      {status === "CANCELLED" ? (
+        <div className="cd-order-cancelled">
+          This order was cancelled.
+        </div>
+      ) : (
+        <div className="cd-order-progress">
+          <div className="cd-progress-track">
+            {ORDER_STEPS.map((step, index) => {
+              const stepNumber = index + 1;
+              const progress = getOrderProgress(status);
+              const completed = stepNumber < progress;
+              const current = stepNumber === progress;
+
+              return (
+                <div
+                  key={step}
+                  className={`cd-progress-step ${
+                    completed ? "is-completed" : ""
+                  } ${current ? "is-current" : ""}`}
+                >
+                  <span className="cd-progress-dot">
+                    {completed ? "✓" : stepNumber}
+                  </span>
+                  <span className="cd-progress-label">
+                    {step}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="cd-order-items">
         {items.length > 0 ? (
           items.map((item, index) => (
@@ -1306,6 +1339,89 @@ export default function CustomerDashboard() {
           gap: 14px;
         }
         .cd-order-heading > div { display: grid; gap: 5px; }
+        /* Order progress tracker */
+        .cd-order-progress {
+          margin: 22px 0 18px;
+        }
+
+        .cd-progress-track {
+          display: grid;
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+          gap: 8px;
+        }
+
+        .cd-progress-step {
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 8px;
+          text-align: center;
+        }
+
+        .cd-progress-dot {
+          width: 30px;
+          height: 30px;
+          display: grid;
+          place-items: center;
+          border: 1px solid rgba(198,164,90,.3);
+          border-radius: 50%;
+          background: #151515;
+          color: #aaa;
+          font-size: 12px;
+          font-weight: 700;
+          transition: .2s ease;
+        }
+
+        .cd-progress-step.is-completed .cd-progress-dot {
+          background: #c6a45a;
+          border-color: #c6a45a;
+          color: #111;
+        }
+
+        .cd-progress-step.is-current .cd-progress-dot {
+          border: 2px solid #e6ca82;
+          background: rgba(198,164,90,.18);
+          color: #e6ca82;
+          box-shadow: 0 0 12px rgba(198,164,90,.2);
+        }
+
+        .cd-progress-label {
+          color: #888;
+          font-size: 11px;
+          line-height: 1.35;
+        }
+
+        .cd-progress-step.is-completed .cd-progress-label,
+        .cd-progress-step.is-current .cd-progress-label {
+          color: #e6ca82;
+        }
+
+        .cd-order-cancelled {
+          margin: 16px 0;
+          padding: 12px 14px;
+          border: 1px solid rgba(220,80,80,.3);
+          border-radius: 10px;
+          background: rgba(140,35,35,.12);
+          color: #e5a0a0;
+        }
+
+        @media (max-width: 600px) {
+          .cd-progress-track {
+            gap: 3px;
+          }
+
+          .cd-progress-dot {
+            width: 25px;
+            height: 25px;
+            font-size: 10px;
+          }
+
+          .cd-progress-label {
+            font-size: 9px;
+          }
+        }
+
         .cd-order-heading > div > span, .cd-muted {
           color: #98948a;
           font-size: 13px;
