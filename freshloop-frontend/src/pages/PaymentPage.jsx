@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { getCustomerToken } from "../utils/session";
 
 const API_URL =
   import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
@@ -84,7 +85,7 @@ function PaymentPage() {
     razorpayPaymentId = null,
     razorpaySignature = null,
   }) => {
-    const token = localStorage.getItem("token");
+    const token = getCustomerToken();
 
     if (!token) {
       throw new Error(
@@ -207,7 +208,7 @@ function PaymentPage() {
   /* ================= CREATE RAZORPAY ORDER ================= */
 
   const createBackendPaymentOrder = async () => {
-    const token = localStorage.getItem("token");
+    const token = getCustomerToken();
 
     if (!token) {
       throw new Error("Please login again.");
@@ -242,7 +243,7 @@ function PaymentPage() {
   /* ================= VERIFY REAL PAYMENT ================= */
 
   const verifyPayment = async (paymentData) => {
-    const token = localStorage.getItem("token");
+    const token = getCustomerToken();
 
     if (!token) {
       throw new Error("Please login again.");
@@ -287,8 +288,7 @@ function PaymentPage() {
         }
         setError("");
 
-        const token =
-          localStorage.getItem("token");
+        const token = getCustomerToken();
 
         if (!token) {
           throw new Error(

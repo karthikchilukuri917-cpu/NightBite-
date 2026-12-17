@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AddressManager from "../components/AddressManager";
+import {
+  getCustomerToken,
+  clearCustomerSession,
+} from "../utils/session";
 
 const API_URL =
   import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
@@ -32,7 +36,7 @@ const SECTION_TITLES = Object.fromEntries(
 );
 
 function getToken() {
-  return (localStorage.getItem("token") || "")
+  return (getCustomerToken() || "")
     .replace(/^Bearer\s+/i, "")
     .trim();
 }
@@ -518,8 +522,7 @@ export default function CustomerDashboard() {
   };
 
   const logout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+    clearCustomerSession();
     localStorage.removeItem("name");
     localStorage.removeItem("userType");
     localStorage.removeItem("cart");

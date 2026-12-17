@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { setRestaurantSession } from "../utils/session";
 
 export default function RestaurantLogin() {
   const navigate = useNavigate();
@@ -50,9 +51,6 @@ export default function RestaurantLogin() {
         return;
       }
 
-      // SAVE TOKEN
-      localStorage.setItem("token", data.access_token);
-
       // SAVE RESTAURANT SESSION
       const userData = {
         role: "restaurant",
@@ -61,7 +59,7 @@ export default function RestaurantLogin() {
         email: form.email.trim(),
       };
 
-      localStorage.setItem("user", JSON.stringify(userData));
+      setRestaurantSession(data.access_token, userData);
 
       // REDIRECT
       navigate("/restaurant/dashboard");

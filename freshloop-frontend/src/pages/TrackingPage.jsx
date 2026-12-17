@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { getCustomerToken } from "../utils/session";
 
 const API_URL =
   import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
@@ -70,7 +71,7 @@ export default function TrackingPage() {
 
   useEffect(() => {
     const orderId = order?.id;
-    const token = localStorage.getItem("token");
+    const token = getCustomerToken();
 
     if (!orderId || !token) return;
 

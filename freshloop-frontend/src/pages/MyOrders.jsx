@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { getCustomerToken } from "../utils/session";
 
 const API_URL =
   import.meta.env.VITE_API_URL ||
@@ -17,7 +18,7 @@ export default function MyOrders() {
   }, []);
 
   const loadOrders = async () => {
-    const token = localStorage.getItem("token");
+    const token = getCustomerToken();
 
     if (!token) {
       setError(

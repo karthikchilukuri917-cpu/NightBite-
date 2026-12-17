@@ -1,5 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+  getRestaurantToken,
+  getRestaurantUser,
+  clearRestaurantSession,
+} from "../utils/session";
 
 const API_URL =
   import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
@@ -8,7 +13,7 @@ export default function RestaurantDashboard() {
   const navigate = useNavigate();
 
   const [user, setUser] = useState(() =>
-    JSON.parse(localStorage.getItem("user") || "null")
+    getRestaurantUser()
   );
 
   const [dashboard, setDashboard] = useState(null);
@@ -30,7 +35,7 @@ export default function RestaurantDashboard() {
     expires_in_minutes: "",
   });
 
-  const token = localStorage.getItem("token");
+  const token = getRestaurantToken();
 
   const restaurantName =
     user?.restaurant_name ||
@@ -72,9 +77,7 @@ export default function RestaurantDashboard() {
       );
 
       if (response.status === 401) {
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
-        localStorage.removeItem("restaurant_name");
+        clearRestaurantSession();
 
         navigate("/restaurant/login", {
           replace: true,
@@ -195,9 +198,7 @@ export default function RestaurantDashboard() {
   ------------------------------------------------------- */
 
   const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    localStorage.removeItem("restaurant_name");
+    clearRestaurantSession();
 
     navigate("/restaurant/login", {
       replace: true,
@@ -324,9 +325,7 @@ export default function RestaurantDashboard() {
       );
 
       if (response.status === 401) {
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
-        localStorage.removeItem("restaurant_name");
+        clearRestaurantSession();
 
         navigate("/restaurant/login", {
           replace: true,

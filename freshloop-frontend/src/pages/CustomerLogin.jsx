@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { setCustomerSession } from "../utils/session";
 
 export default function CustomerLogin() {
   const navigate = useNavigate();
@@ -44,17 +45,14 @@ export default function CustomerLogin() {
         throw new Error("Authentication token not received.");
       }
 
-      // 2. Save authentication token
-      localStorage.setItem("token", data.access_token);
-
-      // 3. Save customer session
+      // 2. Save customer session
       const userData = {
         role: "customer",
         name: localStorage.getItem("name") || "Customer",
         email: email.trim(),
       };
 
-      localStorage.setItem("user", JSON.stringify(userData));
+      setCustomerSession(data.access_token, userData);
 
       // 4. Synchronize pending location with authenticated customer
       const pendingAddress = localStorage.getItem(

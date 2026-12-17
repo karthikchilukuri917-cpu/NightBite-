@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import AddressManager from "./AddressManager";
+import {
+  getCustomerToken,
+  getCustomerUser,
+} from "../utils/session";
 
 const API_URL = (
   import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
@@ -11,15 +15,11 @@ const GOLD_DIM = "rgba(216, 187, 119, 0.14)";
 const GOLD_BORDER = "rgba(216, 187, 119, 0.28)";
 
 function readUser() {
-  try {
-    return JSON.parse(localStorage.getItem("user") || "null");
-  } catch {
-    return null;
-  }
+  return getCustomerUser();
 }
 
 function getAuthToken() {
-  const stored = localStorage.getItem("token") || "";
+  const stored = getCustomerToken() || "";
   return stored.replace(/^Bearer\s+/i, "").trim();
 }
 
@@ -378,7 +378,10 @@ export default function Navbar() {
         role: data.role || "customer",
       };
 
-      localStorage.setItem("user", JSON.stringify(updatedUser));
+      localStorage.setItem(
+        "customer_user",
+        JSON.stringify(updatedUser)
+      );
       localStorage.setItem("name", updatedProfile.name);
       localStorage.setItem("address", updatedProfile.address);
       localStorage.setItem("mobile", updatedProfile.mobile);

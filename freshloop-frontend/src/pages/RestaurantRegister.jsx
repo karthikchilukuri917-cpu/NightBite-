@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { setRestaurantSession } from "../utils/session";
 
 const API_URL =
   import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
@@ -61,16 +62,13 @@ export default function RestaurantRegister() {
        * Backend automatically created a JWT for the new
        * restaurant, so save it exactly like a normal login.
        */
-      localStorage.setItem("token", data.access_token);
+      const restaurantUser = {
+        role: "restaurant",
+        email: data.email,
+        restaurant_name: data.restaurant_name,
+      };
 
-      localStorage.setItem(
-        "user",
-        JSON.stringify({
-          role: "restaurant",
-          email: data.email,
-          restaurant_name: data.restaurant_name,
-        })
-      );
+      setRestaurantSession(data.access_token, restaurantUser);
 
       localStorage.setItem(
         "restaurant_name",
