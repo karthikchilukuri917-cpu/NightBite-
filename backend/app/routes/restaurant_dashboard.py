@@ -219,12 +219,38 @@ def restaurant_dashboard(
 def restaurant_order_history(
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
+    search: str | None = Query(None, max_length=30),
+    status: str | None = Query(None),
     restaurant: Restaurant = Depends(get_current_restaurant),
     db: Session = Depends(get_db),
 ):
     base_query = db.query(Order).filter(
         Order.restaurant_id == restaurant.id
     )
+
+    # Search by order ID across the entire restaurant history.
+    if search and search.strip():
+        search_value = search.strip()
+
+        if not search_value.isdigit():
+            return {
+                "total": 0,
+                "skip": skip,
+                "limit": limit,
+                "has_more": False,
+                "orders": [],
+            }
+
+        base_query = base_query.filter(
+            Order.id == int(search_value)
+        )
+
+    # Filter by order status.
+    if status and status.upper() != "ALL":
+        base_query = base_query.filter(
+            Order.status == status.strip().upper()
+        )
+
     total = base_query.count()
     history_orders = (
         base_query
@@ -268,6 +294,7 @@ def restaurant_order_history(
         "total": total,
         "skip": skip,
         "limit": limit,
+        "has_more": skip + len(orders) < total,
         "orders": orders,
     }
 

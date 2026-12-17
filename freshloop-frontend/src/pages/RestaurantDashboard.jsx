@@ -22,6 +22,19 @@ export default function RestaurantDashboard() {
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
   const [orderSearch, setOrderSearch] = useState("");
   const [orderStatusFilter, setOrderStatusFilter] = useState("ALL");
+  // All-time order history
+  const [showOrderHistory, setShowOrderHistory] = useState(false);
+  const [historyOrders, setHistoryOrders] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const [historySearch, setHistorySearch] = useState("");
+  const [historyStatus, setHistoryStatus] = useState("ALL");
+  const [historySkip, setHistorySkip] = useState(0);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyHasMore, setHistoryHasMore] = useState(false);
+
+  const HISTORY_PAGE_SIZE = 10;
+
   const [orderActionError, setOrderActionError] = useState("");
   const [orderActionSuccess, setOrderActionSuccess] = useState("");
 
@@ -126,6 +139,51 @@ export default function RestaurantDashboard() {
       if (!silent) {
         setLoading(false);
       }
+    }
+  };
+
+  const loadOrderHistory = async (skip = 0) => {
+    if (!token) return;
+
+    setHistoryLoading(true);
+    setHistoryError("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/restaurant/orders?skip=${skip}&limit=${HISTORY_PAGE_SIZE}`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (response.status === 401) {
+        clearRestaurantSession();
+        navigate("/restaurant/login", { replace: true });
+        return;
+      }
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.detail || "Unable to load order history."
+        );
+      }
+
+      setHistoryOrders(data.orders || []);
+      setHistoryTotal(data.total || 0);
+      setHistorySkip(data.skip || 0);
+      setHistoryHasMore(Boolean(data.has_more));
+    } catch (err) {
+      console.error("Order history error:", err);
+      setHistoryError(
+        err.message || "Unable to load order history."
+      );
+    } finally {
+      setHistoryLoading(false);
     }
   };
 
@@ -503,8 +561,9 @@ export default function RestaurantDashboard() {
             type="button"
             style={{
               ...styles.navItem,
-              ...styles.activeNavItem,
+              ...(!showOrderHistory ? styles.activeNavItem : {}),
             }}
+            onClick={() => setShowOrderHistory(false)}
           >
             <span style={styles.navIcon}>
               ⌂
@@ -527,11 +586,16 @@ export default function RestaurantDashboard() {
 
           <button
             type="button"
-            style={styles.navItem}
+            style={{
+              ...styles.navItem,
+              ...(showOrderHistory ? styles.activeNavItem : {}),
+            }}
             onClick={() => {
-              alert(
-                "Orders will be connected in the next phase."
-              );
+              setShowOrderHistory(true);
+              setHistorySearch("");
+              setHistoryStatus("ALL");
+              setHistorySkip(0);
+              loadOrderHistory(0);
             }}
           >
             <span style={styles.navIcon}>
@@ -651,6 +715,190 @@ export default function RestaurantDashboard() {
           </div>
         </header>
 
+        {showOrderHistory && (
+          <section style={{ marginTop: "30px" }}>
+            <div style={styles.panel}>
+              <div style={styles.panelHeader}>
+                <div>
+                  <h2 style={styles.panelTitle}>
+                    All Orders
+                  </h2>
+
+                  <p style={styles.panelSubtitle}>
+                    Complete order history · {historyTotal} orders
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  style={styles.secondaryButton}
+                  onClick={() => loadOrderHistory(historySkip)}
+                  disabled={historyLoading}
+                >
+                  Refresh
+                </button>
+              </div>
+
+              <div className="restaurant-order-filters">
+                <input
+                  type="search"
+                  placeholder="Search order ID..."
+                  value={historySearch}
+                  onChange={(event) => setHistorySearch(event.target.value)}
+                />
+
+                <select
+                  value={historyStatus}
+                  onChange={(event) => setHistoryStatus(event.target.value)}
+                >
+                  <option value="ALL">All Orders</option>
+                  <option value="PLACED">Placed</option>
+                  <option value="PAID">Paid</option>
+                  <option value="ACCEPTED">Accepted</option>
+                  <option value="PREPARING">Preparing</option>
+                  <option value="OUT_FOR_DELIVERY">Out for Delivery</option>
+                  <option value="DELIVERED">Delivered</option>
+                  <option value="CANCELLED">Cancelled</option>
+                </select>
+              </div>
+
+              {historyError && (
+                <p role="alert" style={{ color: "#ff7777" }}>
+                  {historyError}
+                </p>
+              )}
+
+              {historyLoading ? (
+                <div style={styles.loadingState}>
+                  Loading order history...
+                </div>
+              ) : (
+                <>
+                  <div style={styles.orderList}>
+                    {historyOrders
+                      .filter((order) => {
+                        const matchesSearch = String(order.id)
+                          .includes(historySearch.trim());
+
+                        const matchesStatus =
+                          historyStatus === "ALL" ||
+                          order.status === historyStatus;
+
+                        return matchesSearch && matchesStatus;
+                      })
+                      .map((order) => (
+                        <div key={order.id} style={styles.orderRow}>
+                          <div style={{ flex: 1 }}>
+                            <strong style={styles.orderId}>
+                              Order #{order.id}
+                            </strong>
+
+                            <div style={styles.orderStatus}>
+                              {formatOrderStatus(order.status)}
+                            </div>
+
+                            <div style={styles.orderItems}>
+                              {order.items.map((item) => (
+                                <div key={item.id} style={styles.orderItem}>
+                                  {item.item_name} × {item.quantity}
+                                </div>
+                              ))}
+                            </div>
+
+                            <div style={{
+                              color: "#666",
+                              fontSize: "9px",
+                              marginTop: "8px",
+                            }}>
+                              {order.created_at
+                                ? new Date(order.created_at).toLocaleString("en-IN")
+                                : "Date unavailable"}
+                            </div>
+                          </div>
+
+                          <div style={{ textAlign: "right" }}>
+                            <div style={styles.orderAmount}>
+                              {formatCurrency(order.total_price)}
+                            </div>
+
+                            <div style={{
+                              color: "#777",
+                              fontSize: "9px",
+                              marginTop: "5px",
+                            }}>
+                              {order.payment_method}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+
+                    {historyOrders.filter((order) => {
+                      const matchesSearch = String(order.id)
+                        .includes(historySearch.trim());
+
+                      const matchesStatus =
+                        historyStatus === "ALL" ||
+                        order.status === historyStatus;
+
+                      return matchesSearch && matchesStatus;
+                    }).length === 0 && (
+                      <div style={styles.emptyState}>
+                        <h3 style={styles.emptyTitle}>
+                          No matching orders
+                        </h3>
+                        <p style={styles.emptyText}>
+                          Try changing your search or status filter.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginTop: "20px",
+                  }}>
+                    <span style={{ color: "#777", fontSize: "10px" }}>
+                      Showing {historyTotal === 0 ? 0 : historySkip + 1}
+                      {" - "}
+                      {Math.min(historySkip + historyOrders.length, historyTotal)}
+                      {" of "}
+                      {historyTotal}
+                    </span>
+
+                    <div style={{ display: "flex", gap: "8px" }}>
+                      <button
+                        type="button"
+                        style={styles.secondaryButton}
+                        disabled={historySkip === 0 || historyLoading}
+                        onClick={() =>
+                          loadOrderHistory(
+                            Math.max(0, historySkip - HISTORY_PAGE_SIZE)
+                          )
+                        }
+                      >
+                        Previous
+                      </button>
+
+                      <button
+                        type="button"
+                        style={styles.secondaryButton}
+                        disabled={!historyHasMore || historyLoading}
+                        onClick={() =>
+                          loadOrderHistory(historySkip + HISTORY_PAGE_SIZE)
+                        }
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </section>
+        )}
+
         {/* ERROR */}
 
         {error && (
@@ -667,6 +915,8 @@ export default function RestaurantDashboard() {
           </div>
         )}
 
+        {!showOrderHistory && (
+          <>
         {/* WELCOME */}
 
         <section
@@ -1170,6 +1420,8 @@ export default function RestaurantDashboard() {
             </span>
           </div>
         </section>
+          </>
+        )}
       </main>
 
       {/* ===================================================
