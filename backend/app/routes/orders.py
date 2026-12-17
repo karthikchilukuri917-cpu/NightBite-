@@ -37,6 +37,11 @@ def serialize_order(order):
         "id": order.id,
         "customer_id": order.customer_id,
         "restaurant_id": order.restaurant_id,
+        "restaurant_name": (
+            order.restaurant.name
+            if order.restaurant
+            else f"Restaurant #{order.restaurant_id}"
+        ),
         "subtotal": order.subtotal,
         "tax": order.tax,
         "delivery_fee": order.delivery_fee,

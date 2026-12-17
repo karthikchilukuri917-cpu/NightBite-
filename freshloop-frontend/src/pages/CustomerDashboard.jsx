@@ -80,6 +80,10 @@ function OrderCard({ order, onTrack, onOrderAgain, reordering }) {
       <div className="cd-order-heading">
         <div>
           <strong>Order #{order.id}</strong>
+          <span>
+            {order.restaurant_name ||
+              `Restaurant #${order.restaurant_id}`}
+          </span>
           <span>{formatDate(order.created_at)}</span>
         </div>
         <span className={`cd-status cd-status-${status.toLowerCase()}`}>
@@ -94,7 +98,9 @@ function OrderCard({ order, onTrack, onOrderAgain, reordering }) {
               className="cd-order-item"
               key={item.id || `${order.id}-${index}`}
             >
-              <span>Surplus item #{item.surplus_id}</span>
+              <span>
+                {item.item_name || `Surplus item #${item.surplus_id}`}
+              </span>
               <span>× {item.quantity}</span>
             </div>
           ))
@@ -238,6 +244,17 @@ export default function CustomerDashboard() {
   );
   const deliveredOrders = useMemo(
     () => orders.filter((order) => getOrderStatus(order) === "DELIVERED"),
+    [orders]
+  );
+  const totalSpent = useMemo(
+    () =>
+      orders
+        .filter((order) => getOrderStatus(order) !== "CANCELLED")
+        .reduce(
+          (total, order) =>
+            total + Number(order.total_price || 0),
+          0
+        ),
     [orders]
   );
   const displayedOrders =
@@ -612,17 +629,25 @@ export default function CustomerDashboard() {
               <div className="cd-stats">
                 <StatCard
                   label="Total orders"
-                  value={ordersLoading ? "—" : orders.length}
+                  value={orders.length}
                   loading={ordersLoading}
                 />
+
                 <StatCard
                   label="Active orders"
-                  value={ordersLoading ? "—" : activeOrders.length}
+                  value={activeOrders.length}
                   loading={ordersLoading}
                 />
+
                 <StatCard
                   label="Delivered"
-                  value={ordersLoading ? "—" : deliveredOrders.length}
+                  value={deliveredOrders.length}
+                  loading={ordersLoading}
+                />
+
+                <StatCard
+                  label="Total spent"
+                  value={`₹${totalSpent.toFixed(2)}`}
                   loading={ordersLoading}
                 />
               </div>
@@ -1137,7 +1162,7 @@ export default function CustomerDashboard() {
         }
         .cd-stats {
           display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
+          grid-template-columns: repeat(4, minmax(0, 1fr));
           gap: 14px;
         }
         .cd-stat { padding: 18px 20px; }
@@ -1402,7 +1427,7 @@ export default function CustomerDashboard() {
             flex-direction: column;
           }
           .cd-welcome { padding: 21px; }
-          .cd-stats { grid-template-columns: 1fr; }
+          .cd-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
           .cd-stat { display: flex; align-items: center; justify-content: space-between; }
           .cd-stat strong { margin-top: 0; font-size: 22px; }
           .cd-profile-grid, .cd-form-grid { grid-template-columns: 1fr; }
