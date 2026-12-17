@@ -193,7 +193,7 @@ export default function CustomerDashboard() {
     }
   }, [navigate]);
 
-  const loadOrders = useCallback(async () => {
+  const loadOrders = useCallback(async (silent = false) => {
     const token = getToken();
 
     if (!token) {
@@ -201,8 +201,10 @@ export default function CustomerDashboard() {
       return;
     }
 
-    setOrdersLoading(true);
-    setOrdersError("");
+    if (!silent) {
+      setOrdersLoading(true);
+      setOrdersError("");
+    }
 
     try {
       const response = await fetch(`${API_URL}/orders/my`, {
@@ -224,7 +226,9 @@ export default function CustomerDashboard() {
     } catch (error) {
       setOrdersError(error.message || "Unable to load your orders.");
     } finally {
-      setOrdersLoading(false);
+      if (!silent) {
+        setOrdersLoading(false);
+      }
     }
   }, [navigate]);
 
@@ -237,6 +241,18 @@ export default function CustomerDashboard() {
     loadProfile();
     loadOrders();
   }, [loadOrders, loadProfile, navigate]);
+
+  useEffect(() => {
+    if (section !== "active") return;
+
+    const refreshInterval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadOrders(true);
+      }
+    }, 10000);
+
+    return () => clearInterval(refreshInterval);
+  }, [section, loadOrders]);
 
   const activeOrders = useMemo(
     () => orders.filter(isActiveOrder),
@@ -266,6 +282,43 @@ export default function CustomerDashboard() {
 
   const saveProfile = async (event) => {
     event.preventDefault();
+
+    const normalizedProfile = {
+      name: profileForm.name.trim(),
+      email: profileForm.email.trim().toLowerCase(),
+      mobile: profileForm.mobile.trim(),
+      address: profileForm.address.trim(),
+    };
+
+    // Name validation
+    if (!normalizedProfile.name) {
+      setProfileError("Name cannot be empty.");
+      return;
+    }
+
+    // Email validation
+    const emailPattern = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+    if (!emailPattern.test(normalizedProfile.email)) {
+      setProfileError("Please enter a valid email address.");
+      return;
+    }
+
+    // Mobile validation
+    if (normalizedProfile.mobile) {
+      if (!/^[+0-9\s()-]+$/.test(normalizedProfile.mobile)) {
+        setProfileError("Mobile number contains invalid characters.");
+        return;
+      }
+
+      const digits = normalizedProfile.mobile.replace(/\D/g, "");
+
+      if (digits.length < 7 || digits.length > 15) {
+        setProfileError("Mobile number must contain 7–15 digits.");
+        return;
+      }
+    }
+
     const token = getToken();
 
     if (!token) {
@@ -284,7 +337,7 @@ export default function CustomerDashboard() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(profileForm),
+        body: JSON.stringify(normalizedProfile),
       });
       const data = await readResponse(response);
 
