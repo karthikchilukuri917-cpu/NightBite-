@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -16,13 +16,10 @@ router = APIRouter(prefix="/surplus", tags=["Surplus"])
 
 
 class SurplusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     food_name: str | None = Field(default=None, min_length=1)
     original_price: float | None = Field(default=None, gt=0)
-    discount_percentage: float | None = Field(
-        default=None,
-        ge=0,
-        le=95,
-    )
     available_quantity: int | None = Field(default=None, ge=0)
     expiry_time: datetime | None = None
 
@@ -33,6 +30,33 @@ class QuantityUpdate(BaseModel):
 
 class PauseToggle(BaseModel):
     is_paused: bool
+
+
+def serialize_restaurant_listing(item: Surplus, now: datetime) -> dict:
+    if item.listed_at is not None and item.expires_at is not None:
+        discount_price, discount_percentage = get_discounted_price(
+            original_price=item.original_price,
+            listed_at=item.listed_at,
+            expires_at=item.expires_at,
+            now=now,
+        )
+    else:
+        discount_price = float(item.discount_price or 0)
+        discount_percentage = float(item.discount_percentage or 0)
+
+    return {
+        "id": item.id,
+        "item": item.item,
+        "original_price": float(item.original_price),
+        "discount_percentage": discount_percentage,
+        "discount_price": float(discount_price),
+        "quantity_available": item.quantity_available,
+        "is_paused": item.is_paused,
+        "expires_in_minutes": item.expires_in_minutes,
+        "listed_at": item.listed_at,
+        "expires_at": item.expires_at,
+        "created_at": item.created_at,
+    }
 
 
 @router.post("")
@@ -140,12 +164,17 @@ def get_my_surplus_listings(
     db: Session = Depends(get_db),
     restaurant: Restaurant = Depends(get_current_restaurant),
 ):
-    return (
+    items = (
         db.query(Surplus)
         .filter(Surplus.restaurant_id == restaurant.id)
         .order_by(Surplus.id.desc())
         .all()
     )
+    now = datetime.utcnow()
+    return [
+        serialize_restaurant_listing(item, now)
+        for item in items
+    ]
 
 
 @router.put("/{surplus_id}")
@@ -179,22 +208,26 @@ def update_surplus_listing(
         item.item = food_name
     if payload.original_price is not None:
         item.original_price = payload.original_price
-    if payload.discount_percentage is not None:
-        item.discount_percentage = payload.discount_percentage
     if payload.available_quantity is not None:
         item.quantity_available = payload.available_quantity
-    if payload.expiry_time is not None:
+    if "expiry_time" in payload.model_fields_set:
         expiry_time = payload.expiry_time
-        if expiry_time.tzinfo is not None:
-            expiry_time = expiry_time.astimezone(timezone.utc).replace(
-                tzinfo=None
-            )
-        item.expires_at = expiry_time
+        if expiry_time is not None:
+            if expiry_time.tzinfo is not None:
+                expiry_time = expiry_time.astimezone(timezone.utc).replace(
+                    tzinfo=None
+                )
+            item.expires_at = expiry_time
+        else:
+            item.expires_at = None
 
-    item.discount_price = round(
-        item.original_price * (1 - (item.discount_percentage / 100.0)),
-        2,
-    )
+    if item.listed_at is not None and item.expires_at is not None:
+        item.discount_price, item.discount_percentage = get_discounted_price(
+            original_price=item.original_price,
+            listed_at=item.listed_at,
+            expires_at=item.expires_at,
+            now=datetime.utcnow(),
+        )
 
     try:
         db.commit()

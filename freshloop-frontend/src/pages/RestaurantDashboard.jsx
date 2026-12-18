@@ -5,6 +5,7 @@ import {
   getRestaurantUser,
   clearRestaurantSession,
 } from "../utils/session";
+import SurplusInventoryManager from "../components/SurplusInventoryManager";
 
 const API_URL =
   import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
@@ -28,6 +29,8 @@ export default function RestaurantDashboard() {
   const [orderStatusFilter, setOrderStatusFilter] = useState("ALL");
   // All-time order history
   const [showOrderHistory, setShowOrderHistory] = useState(false);
+  const [showSurplusInventory, setShowSurplusInventory] = useState(false);
+  const [surplusInventoryRefreshKey, setSurplusInventoryRefreshKey] = useState(0);
   const [historyOrders, setHistoryOrders] = useState([]);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -538,6 +541,7 @@ export default function RestaurantDashboard() {
         data?.message ||
           "Surplus deal created successfully."
       );
+      setSurplusInventoryRefreshKey((key) => key + 1);
 
       setDealForm({
         item: "",
@@ -842,9 +846,16 @@ export default function RestaurantDashboard() {
             type="button"
             style={{
               ...styles.navItem,
-              ...(!showOrderHistory ? styles.activeNavItem : {}),
+              ...(
+                !showOrderHistory && !showSurplusInventory
+                  ? styles.activeNavItem
+                  : {}
+              ),
             }}
-            onClick={() => setShowOrderHistory(false)}
+            onClick={() => {
+              setShowOrderHistory(false);
+              setShowSurplusInventory(false);
+            }}
           >
             <span style={styles.navIcon}>
               ⌂
@@ -855,8 +866,14 @@ export default function RestaurantDashboard() {
 
           <button
             type="button"
-            style={styles.navItem}
-            onClick={openCreateDeal}
+            style={{
+              ...styles.navItem,
+              ...(showSurplusInventory ? styles.activeNavItem : {}),
+            }}
+            onClick={() => {
+              setShowOrderHistory(false);
+              setShowSurplusInventory(true);
+            }}
           >
             <span style={styles.navIcon}>
               ◈
@@ -873,6 +890,7 @@ export default function RestaurantDashboard() {
             }}
             onClick={() => {
               setShowOrderHistory(true);
+              setShowSurplusInventory(false);
               setHistorySearch("");
               setHistoryStatus("ALL");
               setHistorySkip(0);
@@ -1240,7 +1258,15 @@ export default function RestaurantDashboard() {
           </div>
         )}
 
-        {!showOrderHistory && (
+        {showSurplusInventory && (
+          <SurplusInventoryManager
+            token={token}
+            onOpenCreateDeal={openCreateDeal}
+            refreshKey={surplusInventoryRefreshKey}
+          />
+        )}
+
+        {!showOrderHistory && !showSurplusInventory && (
           <>
         {/* REVENUE ANALYTICS */}
 
@@ -1561,6 +1587,7 @@ export default function RestaurantDashboard() {
                 style={styles.textButton}
                 onClick={() => {
                   setShowOrderHistory(true);
+                  setShowSurplusInventory(false);
                   setHistorySearch("");
                   setHistoryStatus("ALL");
                   setHistorySkip(0);
