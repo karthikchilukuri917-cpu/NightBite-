@@ -183,6 +183,76 @@ export default function Navbar() {
   const [form, setForm] = useState(emptyProfile);
   const [savedForm, setSavedForm] = useState(emptyProfile);
 
+  useEffect(() => {
+    if (!profileOpen) return;
+
+    let cancelled = false;
+
+    const loadCustomerProfile = async () => {
+      const token = getAuthToken();
+
+      if (!token) return;
+
+      setProfileLoading(true);
+      setError("");
+
+      try {
+        const response = await fetch(`${API_URL}/customer/profile`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        const data = await readApiResponse(response);
+
+        if (!response.ok) {
+          throw new Error(
+            data.detail || "Unable to load customer profile."
+          );
+        }
+
+        if (cancelled) return;
+
+        const profile = {
+          name: data.name || "",
+          email: data.email || "",
+          mobile: data.mobile || "",
+          address: data.address || "",
+        };
+
+        setForm(profile);
+        setSavedForm(profile);
+
+        const updatedUser = {
+          ...(readUser() || {}),
+          ...profile,
+          role: "customer",
+        };
+
+        localStorage.setItem(
+          "customer_user",
+          JSON.stringify(updatedUser)
+        );
+
+        setUser(updatedUser);
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || "Unable to load profile.");
+        }
+      } finally {
+        if (!cancelled) {
+          setProfileLoading(false);
+        }
+      }
+    };
+
+    loadCustomerProfile();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [profileOpen]);
+
   const [profileLoading, setProfileLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -438,6 +508,17 @@ export default function Navbar() {
         .nb-profile-btn:hover {
           background: #1a1917 !important;
           border-color: rgba(216, 187, 119, 0.5) !important;
+        }
+
+        .nb-profile-popup {
+          scrollbar-width: none;
+          -ms-overflow-style: none;
+        }
+
+        .nb-profile-popup::-webkit-scrollbar {
+          display: none;
+          width: 0;
+          height: 0;
         }
 
         .nb-result-row:hover {
@@ -719,7 +800,10 @@ export default function Navbar() {
                       ? "rgba(216, 187, 119, 0.55)"
                       : GOLD_BORDER,
                   }}
-                  onClick={() => setProfileOpen((open) => !open)}
+                  onClick={() => {
+                    setProfileOpen(false);
+                    navigate("/customer/dashboard");
+                  }}
                   onMouseEnter={() => setProfileOpen(true)}
                   onFocus={() => setProfileOpen(true)}
                   onKeyDown={(event) => {
@@ -742,7 +826,10 @@ export default function Navbar() {
                 </button>
 
                 {profileOpen && (
-                  <div style={styles.profilePopup}>
+                  <div
+                    className="nb-profile-popup"
+                    style={styles.profilePopup}
+                  >
                     <div style={styles.profileHeader}>
                       <div style={styles.avatarLarge}>{initial}</div>
 

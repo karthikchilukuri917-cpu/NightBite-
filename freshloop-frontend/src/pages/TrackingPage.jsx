@@ -163,7 +163,7 @@ export default function TrackingPage() {
   if (loading) {
     return (
       <div style={page}>
-        <div style={card}>
+        <div className="tracking-card" style={card}>
           <h1 style={title}>Track Your Order</h1>
           <p style={emptyText}>Loading order details...</p>
         </div>
@@ -178,7 +178,7 @@ export default function TrackingPage() {
   if (!order) {
     return (
       <div style={page}>
-        <div style={card}>
+        <div className="tracking-card" style={card}>
           <h1 style={title}>Track Your Order</h1>
 
           <p style={emptyText}>
@@ -247,7 +247,7 @@ export default function TrackingPage() {
 
   return (
     <div style={page}>
-      <div style={card}>
+      <div className="tracking-card" style={card}>
 
         {/* TITLE */}
 
@@ -557,12 +557,14 @@ function getStatusBackground(status) {
 ========================================================= */
 
 const page = {
-  paddingTop: 120,
-  paddingBottom: 50,
-  minHeight: "100vh",
+  height: "100dvh",
+  minHeight: "100dvh",
+  boxSizing: "border-box",
+  padding: "88px 16px 20px",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
+  overflow: "hidden",
   background:
     "radial-gradient(circle at center, #17140d 0%, #010101 70%)",
   color: "white",
@@ -570,9 +572,13 @@ const page = {
 
 const card = {
   width: 520,
-  maxWidth: "90%",
+  maxWidth: "100%",
+  maxHeight: "100%",
+  boxSizing: "border-box",
   padding: 40,
   borderRadius: 22,
+  overflowY: "auto",
+  overscrollBehavior: "contain",
   background: "rgba(0,0,0,0.92)",
   backdropFilter: "blur(16px)",
   boxShadow:

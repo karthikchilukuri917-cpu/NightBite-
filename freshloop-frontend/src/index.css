@@ -105,3 +105,13 @@ a {
     scroll-behavior: auto !important;
   }
 }
+
+/* Tracking page: hide scrollbar without disabling scrolling */
+.tracking-card {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.tracking-card::-webkit-scrollbar {
+  display: none;
+}
