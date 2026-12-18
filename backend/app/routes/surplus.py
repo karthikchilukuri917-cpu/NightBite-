@@ -118,6 +118,7 @@ def get_public_surplus(db: Session = Depends(get_db)):
         .join(Restaurant, Surplus.restaurant_id == Restaurant.id)
         .filter(
             Restaurant.is_verified.is_(True),
+            Restaurant.accepting_orders.is_(True),
             Surplus.is_paused.is_(False),
             Surplus.quantity_available > 0,
         )

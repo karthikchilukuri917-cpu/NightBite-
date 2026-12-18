@@ -1,6 +1,12 @@
 from sqlalchemy.orm import Session
 
-from app.db.models import Order, OrderItem, Surplus
+from app.db.models import (
+    Order,
+    OrderItem,
+    Restaurant,
+    RestaurantNotification,
+    Surplus,
+)
 from app.services.surplus_service import get_discounted_price, is_expired
 
 
@@ -124,6 +130,16 @@ def create_orders(
         tax = round(subtotal * TAX_RATE, 2)
         total = round(subtotal + DELIVERY_FEE + NIGHT_FEE + tax, 2)
         restaurant_id = next(iter(restaurant_ids))
+        restaurant = (
+            db.query(Restaurant)
+            .filter(Restaurant.id == restaurant_id)
+            .with_for_update()
+            .first()
+        )
+        if restaurant is None:
+            raise ValueError("Restaurant not found")
+        if not restaurant.accepting_orders:
+            raise ValueError("This restaurant is not accepting orders")
 
         order = Order(
             customer_id=customer_id,
@@ -141,6 +157,17 @@ def create_orders(
 
         db.add(order)
         db.flush()
+
+        if restaurant.new_order_alerts:
+            db.add(
+                RestaurantNotification(
+                    restaurant_id=restaurant.id,
+                    source_key=f"order:new:{order.id}",
+                    type="new_order",
+                    title="New order received",
+                    message=f"Order #{order.id} is awaiting action.",
+                )
+            )
 
         for entry in locked_items:
             surplus = entry["surplus"]

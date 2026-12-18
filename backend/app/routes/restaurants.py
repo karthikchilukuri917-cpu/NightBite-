@@ -174,16 +174,18 @@ def get_restaurant_surplus(
             detail="Restaurant not found",
         )
 
-    items = (
-        db.query(Surplus)
-        .filter(
-            Surplus.restaurant_id == restaurant_id,
-            Surplus.is_paused.is_(False),
-            Surplus.quantity_available > 0,
-            Surplus.expires_in_minutes > 0,
+    items = []
+    if restaurant.accepting_orders:
+        items = (
+            db.query(Surplus)
+            .filter(
+                Surplus.restaurant_id == restaurant_id,
+                Surplus.is_paused.is_(False),
+                Surplus.quantity_available > 0,
+                Surplus.expires_in_minutes > 0,
+            )
+            .all()
         )
-        .all()
-    )
 
     return {
         "restaurant": restaurant.name,

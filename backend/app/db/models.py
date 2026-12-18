@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import (
     Column,
@@ -7,8 +7,11 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    Text,
     JSON,
     Boolean,
+    Index,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
 
@@ -91,6 +94,36 @@ class Restaurant(Base):
         nullable=True,
     )
 
+    opening_hours = Column(
+        String(100),
+        nullable=False,
+        default="Not set",
+    )
+
+    accepting_orders = Column(
+        Boolean,
+        default=True,
+        nullable=False,
+    )
+
+    new_order_alerts = Column(
+        Boolean,
+        default=True,
+        nullable=False,
+    )
+
+    low_stock_alerts = Column(
+        Boolean,
+        default=True,
+        nullable=False,
+    )
+
+    expiry_alerts = Column(
+        Boolean,
+        default=True,
+        nullable=False,
+    )
+
     created_at = Column(
         DateTime,
         default=datetime.utcnow,
@@ -106,6 +139,76 @@ class Restaurant(Base):
         back_populates="restaurant",
     )
 
+    notifications = relationship(
+        "RestaurantNotification",
+        back_populates="restaurant",
+        cascade="all, delete-orphan",
+    )
+
+
+class RestaurantNotification(Base):
+    __tablename__ = "restaurant_notifications"
+    __table_args__ = (
+        UniqueConstraint(
+            "restaurant_id",
+            "source_key",
+            name="uq_restaurant_notifications_source",
+        ),
+        Index(
+            "ix_restaurant_notifications_restaurant_created",
+            "restaurant_id",
+            "created_at",
+        ),
+    )
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True,
+    )
+
+    restaurant_id = Column(
+        Integer,
+        ForeignKey("restaurants.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    source_key = Column(
+        String(200),
+        nullable=False,
+    )
+
+    type = Column(
+        String(40),
+        nullable=False,
+    )
+
+    title = Column(
+        String(200),
+        nullable=False,
+    )
+
+    message = Column(
+        Text,
+        nullable=False,
+    )
+
+    is_read = Column(
+        Boolean,
+        default=False,
+        nullable=False,
+    )
+
+    created_at = Column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
+        nullable=False,
+    )
+
+    restaurant = relationship(
+        "Restaurant",
+        back_populates="notifications",
+    )
 
 # =========================================================
 # CUSTOMER

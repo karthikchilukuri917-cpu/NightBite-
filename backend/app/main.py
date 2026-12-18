@@ -16,6 +16,7 @@ from app.routes import (
     chat,
     checkout,
     restaurant_dashboard,
+    restaurant_account,
 )
 
 
@@ -63,6 +64,7 @@ app.include_router(payment.router)
 app.include_router(chat.router)
 app.include_router(checkout.router)
 app.include_router(restaurant_dashboard.router)
+app.include_router(restaurant_account.router)
 
 
 @app.get("/")

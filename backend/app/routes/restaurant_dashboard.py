@@ -7,7 +7,7 @@ from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from app.db.deps import get_db
-from app.db.models import Order, Restaurant, Surplus
+from app.db.models import Order, Restaurant, RestaurantNotification, Surplus
 from app.services.auth_dependency import get_current_restaurant
 
 
@@ -526,6 +526,16 @@ def update_order_status(
 
     try:
         order.status = new_status
+        if new_status == "CANCELLED" and restaurant.new_order_alerts:
+            db.add(
+                RestaurantNotification(
+                    restaurant_id=restaurant.id,
+                    source_key=f"order:cancelled:{order.id}",
+                    type="order_cancelled",
+                    title="Order cancelled",
+                    message=f"Order #{order.id} was cancelled.",
+                )
+            )
         db.commit()
         db.refresh(order)
     except Exception as exc:

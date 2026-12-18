@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 
-from app.db.models import Surplus
+from app.db.models import Restaurant, Surplus
 from app.services.surplus_service import get_discounted_price, is_expired
 
 
@@ -76,6 +76,16 @@ def calculate_checkout(
 
         if surplus is None:
             raise ValueError(f"Surplus item {surplus_id} not found")
+
+        restaurant = (
+            db.query(Restaurant)
+            .filter(Restaurant.id == surplus.restaurant_id)
+            .first()
+        )
+        if restaurant is None:
+            raise ValueError("Restaurant not found")
+        if not restaurant.accepting_orders:
+            raise ValueError("This restaurant is not accepting orders")
 
         if surplus.is_paused:
             raise ValueError(f"{surplus.item} is paused and unavailable")

@@ -6,6 +6,9 @@ import {
   clearRestaurantSession,
 } from "../utils/session";
 import SurplusInventoryManager from "../components/SurplusInventoryManager";
+import RestaurantProfilePanel from "../components/RestaurantProfilePanel";
+import NotificationsPanel from "../components/NotificationsPanel";
+import SettingsPanel from "../components/SettingsPanel";
 
 const API_URL =
   import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
@@ -27,10 +30,11 @@ export default function RestaurantDashboard() {
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
   const [orderSearch, setOrderSearch] = useState("");
   const [orderStatusFilter, setOrderStatusFilter] = useState("ALL");
-  // All-time order history
-  const [showOrderHistory, setShowOrderHistory] = useState(false);
-  const [showSurplusInventory, setShowSurplusInventory] = useState(false);
+  const [activeTab, setActiveTab] = useState("dashboard");
+  const showOrderHistory = activeTab === "orders";
+  const showSurplusInventory = activeTab === "surplus";
   const [surplusInventoryRefreshKey, setSurplusInventoryRefreshKey] = useState(0);
+  const [notificationUnreadCount, setNotificationUnreadCount] = useState(0);
   const [historyOrders, setHistoryOrders] = useState([]);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -65,6 +69,11 @@ export default function RestaurantDashboard() {
   });
 
   const token = getRestaurantToken();
+
+  const handleUnauthorized = useCallback(() => {
+    clearRestaurantSession();
+    navigate("/restaurant/login", { replace: true });
+  }, [navigate]);
 
   const loadRevenueAnalytics = useCallback(async () => {
     if (!token) return;
@@ -846,16 +855,9 @@ export default function RestaurantDashboard() {
             type="button"
             style={{
               ...styles.navItem,
-              ...(
-                !showOrderHistory && !showSurplusInventory
-                  ? styles.activeNavItem
-                  : {}
-              ),
+              ...(activeTab === "dashboard" ? styles.activeNavItem : {}),
             }}
-            onClick={() => {
-              setShowOrderHistory(false);
-              setShowSurplusInventory(false);
-            }}
+            onClick={() => setActiveTab("dashboard")}
           >
             <span style={styles.navIcon}>
               ⌂
@@ -868,12 +870,9 @@ export default function RestaurantDashboard() {
             type="button"
             style={{
               ...styles.navItem,
-              ...(showSurplusInventory ? styles.activeNavItem : {}),
+              ...(activeTab === "surplus" ? styles.activeNavItem : {}),
             }}
-            onClick={() => {
-              setShowOrderHistory(false);
-              setShowSurplusInventory(true);
-            }}
+            onClick={() => setActiveTab("surplus")}
           >
             <span style={styles.navIcon}>
               ◈
@@ -886,11 +885,10 @@ export default function RestaurantDashboard() {
             type="button"
             style={{
               ...styles.navItem,
-              ...(showOrderHistory ? styles.activeNavItem : {}),
+              ...(activeTab === "orders" ? styles.activeNavItem : {}),
             }}
             onClick={() => {
-              setShowOrderHistory(true);
-              setShowSurplusInventory(false);
+              setActiveTab("orders");
               setHistorySearch("");
               setHistoryStatus("ALL");
               setHistorySkip(0);
@@ -905,12 +903,11 @@ export default function RestaurantDashboard() {
 
           <button
             type="button"
-            style={styles.navItem}
-            onClick={() => {
-              alert(
-                "Restaurant profile will be connected in the next phase."
-              );
+            style={{
+              ...styles.navItem,
+              ...(activeTab === "profile" ? styles.activeNavItem : {}),
             }}
+            onClick={() => setActiveTab("profile")}
           >
             <span style={styles.navIcon}>
               ◎
@@ -926,12 +923,11 @@ export default function RestaurantDashboard() {
         >
           <button
             type="button"
-            style={styles.navItem}
-            onClick={() => {
-              alert(
-                "Settings will be connected later."
-              );
+            style={{
+              ...styles.navItem,
+              ...(activeTab === "settings" ? styles.activeNavItem : {}),
             }}
+            onClick={() => setActiveTab("settings")}
           >
             <span style={styles.navIcon}>
               ⚙
@@ -981,13 +977,23 @@ export default function RestaurantDashboard() {
           <div style={styles.topbarRight}>
             <button
               type="button"
-              style={styles.notificationButton}
-              onClick={() =>
-                alert("No new notifications.")
+              style={{
+                ...styles.notificationButton,
+                position: "relative",
+              }}
+              onClick={() => setActiveTab("notifications")}
+              aria-label={
+                notificationUnreadCount > 0
+                  ? `Notifications, ${notificationUnreadCount} unread`
+                  : "Notifications"
               }
-              aria-label="Notifications"
             >
               ◌
+              {notificationUnreadCount > 0 && (
+                <span style={styles.notificationBadge}>
+                  {notificationUnreadCount > 99 ? "99+" : notificationUnreadCount}
+                </span>
+              )}
             </button>
 
             <div style={styles.profile}>
@@ -1266,7 +1272,30 @@ export default function RestaurantDashboard() {
           />
         )}
 
-        {!showOrderHistory && !showSurplusInventory && (
+        {activeTab === "profile" && (
+          <RestaurantProfilePanel
+            token={token}
+            onUnauthorized={handleUnauthorized}
+            onProfileUpdated={setUser}
+          />
+        )}
+
+        {activeTab === "notifications" && (
+          <NotificationsPanel
+            token={token}
+            onUnauthorized={handleUnauthorized}
+            onUnreadCountChange={setNotificationUnreadCount}
+          />
+        )}
+
+        {activeTab === "settings" && (
+          <SettingsPanel
+            token={token}
+            onUnauthorized={handleUnauthorized}
+          />
+        )}
+
+        {activeTab === "dashboard" && (
           <>
         {/* REVENUE ANALYTICS */}
 
@@ -1586,8 +1615,7 @@ export default function RestaurantDashboard() {
                 type="button"
                 style={styles.textButton}
                 onClick={() => {
-                  setShowOrderHistory(true);
-                  setShowSurplusInventory(false);
+                  setActiveTab("orders");
                   setHistorySearch("");
                   setHistoryStatus("ALL");
                   setHistorySkip(0);
@@ -2641,6 +2669,21 @@ const styles = {
     color: "#9A9A9A",
     fontSize: "18px",
     cursor: "pointer",
+  },
+
+  notificationBadge: {
+    position: "absolute",
+    top: "-5px",
+    right: "-6px",
+    minWidth: "15px",
+    height: "15px",
+    padding: "0 3px",
+    borderRadius: "10px",
+    background: "#c64646",
+    color: "#fff",
+    fontSize: "8px",
+    lineHeight: "15px",
+    textAlign: "center",
   },
 
   profile: {
