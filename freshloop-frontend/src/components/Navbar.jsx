@@ -704,7 +704,12 @@ export default function Navbar() {
             </>
           ) : (
             user && (
-              <div ref={profileRef} style={{ position: "relative" }}>
+              <div
+                ref={profileRef}
+                style={{ position: "relative" }}
+                onMouseEnter={() => setProfileOpen(true)}
+                onMouseLeave={() => setProfileOpen(false)}
+              >
                 <button
                   type="button"
                   className="nb-profile-btn"
@@ -714,10 +719,16 @@ export default function Navbar() {
                       ? "rgba(216, 187, 119, 0.55)"
                       : GOLD_BORDER,
                   }}
-                  onClick={() => {
-                    setProfileOpen(false);
-                    navigate("/customer/dashboard");
+                  onClick={() => setProfileOpen((open) => !open)}
+                  onMouseEnter={() => setProfileOpen(true)}
+                  onFocus={() => setProfileOpen(true)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      setProfileOpen(false);
+                    }
                   }}
+                  aria-haspopup="true"
+                  aria-expanded={profileOpen}
                 >
                   <span style={styles.avatar}>{initial}</span>
 
