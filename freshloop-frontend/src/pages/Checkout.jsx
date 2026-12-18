@@ -1,11 +1,87 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { getCustomerToken } from "../utils/session";
 
 export default function Checkout() {
   const navigate = useNavigate();
 
   const [cart, setCart] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [addresses, setAddresses] = useState([]);
+  const [selectedAddressId, setSelectedAddressId] = useState("");
+  const [addressLoading, setAddressLoading] = useState(true);
+  const [addressError, setAddressError] = useState("");
+
+  const navigateToAddressManager = () => {
+    navigate("/customer/dashboard", {
+      state: { section: "addresses" },
+    });
+  };
+
+  const loadAddresses = useCallback(async () => {
+    try {
+      setAddressLoading(true);
+      setAddressError("");
+
+      const token = getCustomerToken();
+
+      if (!token) {
+        throw new Error("Please log in again.");
+      }
+
+      const response = await fetch(
+        `${import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"}/customer/addresses`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.detail || "Unable to load saved addresses."
+        );
+      }
+
+      const addressList = Array.isArray(data)
+        ? data
+        : data.addresses || [];
+
+      if (!Array.isArray(addressList)) {
+        throw new Error("The server returned an invalid address list.");
+      }
+
+      setAddresses(addressList);
+
+      const savedSelection = sessionStorage.getItem(
+        "nightbite_selected_address_id"
+      );
+
+      const savedAddress = addressList.find(
+        (address) =>
+          String(address.id) === String(savedSelection)
+      );
+
+      const defaultAddress = addressList.find(
+        (address) => address.is_default
+      );
+
+      const selectedAddress =
+        savedAddress || defaultAddress || addressList[0];
+
+      setSelectedAddressId(
+        selectedAddress ? String(selectedAddress.id) : ""
+      );
+    } catch (error) {
+      console.error("Address loading error:", error);
+      setAddressError(error.message);
+    } finally {
+      setAddressLoading(false);
+    }
+  }, []);
 
   /*
    * ===== LOAD + NORMALIZE CART =====
@@ -56,6 +132,10 @@ export default function Checkout() {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    loadAddresses();
+  }, [loadAddresses]);
 
   /* ===== QUANTITY ===== */
 
@@ -135,13 +215,19 @@ export default function Checkout() {
       return;
     }
 
-    /*
-     * Make absolutely sure the latest cart
-     * is saved before going to PaymentPage.
-     */
+    if (!selectedAddressId) {
+      setAddressError("Please select a delivery address.");
+      return;
+    }
+
     localStorage.setItem(
       "cart",
       JSON.stringify(cart)
+    );
+
+    sessionStorage.setItem(
+      "nightbite_selected_address_id",
+      selectedAddressId
     );
 
     navigate("/payment", { replace: true });
@@ -189,6 +275,102 @@ export default function Checkout() {
           </div>
         ) : (
           <>
+            {/* DELIVERY ADDRESS */}
+
+            <div style={addressSection}>
+              <h2>Delivery Address</h2>
+
+              {addressLoading ? (
+                <p>Loading saved addresses...</p>
+              ) : addressError ? (
+                <div>
+                  <p style={{ color: "#ff7777" }}>
+                    {addressError}
+                  </p>
+
+                  <button
+                    type="button"
+                    style={addressBtn}
+                    onClick={navigateToAddressManager}
+                  >
+                    Manage Addresses
+                  </button>
+                </div>
+              ) : addresses.length === 0 ? (
+                <div>
+                  <p>No saved delivery addresses found.</p>
+
+                  <button
+                    type="button"
+                    style={addressBtn}
+                    onClick={navigateToAddressManager}
+                  >
+                    Add Delivery Address
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {addresses.map((address) => (
+                    <label
+                      key={address.id}
+                      style={{
+                        ...addressCard,
+                        border:
+                          String(selectedAddressId) === String(address.id)
+                            ? "2px solid #d8bb77"
+                            : "1px solid #555",
+                      }}
+                    >
+                      <input
+                        type="radio"
+                        name="deliveryAddress"
+                        value={address.id}
+                        checked={
+                          String(selectedAddressId) === String(address.id)
+                        }
+                        onChange={() => {
+                          setSelectedAddressId(String(address.id));
+                          setAddressError("");
+                        }}
+                      />
+
+                      <div>
+                        <strong>
+                          {address.label}
+                          {address.is_default ? " (Default)" : ""}
+                        </strong>
+
+                        <p>{address.recipient_name}</p>
+                        <p>{address.mobile}</p>
+
+                        <p>
+                          {[
+                            address.house_number,
+                            address.street,
+                            address.landmark,
+                            address.area,
+                            address.city,
+                            address.state,
+                            address.postal_code,
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </p>
+                      </div>
+                    </label>
+                  ))}
+
+                  <button
+                    type="button"
+                    style={addressBtn}
+                    onClick={navigateToAddressManager}
+                  >
+                    Manage Addresses
+                  </button>
+                </>
+              )}
+            </div>
+
             {/* ITEMS */}
 
             {cart.map((item, index) => {
@@ -460,4 +642,32 @@ const orderBtn = {
   cursor: "pointer",
   boxShadow:
     "0 0 25px rgba(0,255,136,0.8)",
+};
+
+const addressSection = {
+  marginBottom: 25,
+  padding: 15,
+  background: "#101010",
+  borderRadius: 12,
+};
+
+const addressCard = {
+  display: "flex",
+  alignItems: "flex-start",
+  gap: 12,
+  padding: 14,
+  marginBottom: 12,
+  borderRadius: 10,
+  background: "#191919",
+  cursor: "pointer",
+};
+
+const addressBtn = {
+  padding: "10px 16px",
+  marginTop: 10,
+  border: "1px solid #d8bb77",
+  borderRadius: 8,
+  background: "transparent",
+  color: "#d8bb77",
+  cursor: "pointer",
 };

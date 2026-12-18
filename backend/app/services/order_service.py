@@ -22,6 +22,7 @@ def create_orders(
     payment_method: str,
     razorpay_order_id: str | None = None,
     razorpay_payment_id: str | None = None,
+    delivery_address=None,
 ):
     """
     Create one Order containing multiple OrderItems.
@@ -141,8 +142,41 @@ def create_orders(
         if not restaurant.accepting_orders:
             raise ValueError("This restaurant is not accepting orders")
 
+        address_parts = []
+        if delivery_address:
+            address_parts = [
+                delivery_address.house_number,
+                delivery_address.street,
+                delivery_address.landmark,
+                delivery_address.area,
+                delivery_address.city,
+                delivery_address.state,
+            ]
+            formatted_address = ", ".join(
+                str(part).strip()
+                for part in address_parts
+                if part and str(part).strip()
+            )
+            if delivery_address.postal_code:
+                formatted_address += f" - {delivery_address.postal_code}"
+        else:
+            formatted_address = None
+
         order = Order(
             customer_id=customer_id,
+            delivery_address_id=(
+                delivery_address.id if delivery_address else None
+            ),
+            delivery_recipient_name=(
+                delivery_address.recipient_name if delivery_address else None
+            ),
+            delivery_mobile=(
+                delivery_address.mobile if delivery_address else None
+            ),
+            delivery_address=formatted_address,
+            delivery_postal_code=(
+                delivery_address.postal_code if delivery_address else None
+            ),
             restaurant_id=restaurant_id,
             subtotal=subtotal,
             tax=tax,

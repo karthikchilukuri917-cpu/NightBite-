@@ -1,5 +1,6 @@
 import os
 import uuid
+from types import SimpleNamespace
 
 import razorpay
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -10,6 +11,7 @@ from app.core.config import RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET
 from app.db.deps import get_db
 from app.db.models import (
     Customer,
+    CustomerAddress,
     PaymentAttempt,
     Order,
 )
@@ -32,6 +34,7 @@ class PaymentItem(BaseModel):
 
 class CreatePaymentOrderRequest(BaseModel):
     items: list[PaymentItem]
+    delivery_address_id: int
 
 
 class VerifyPaymentRequest(BaseModel):
@@ -42,6 +45,7 @@ class VerifyPaymentRequest(BaseModel):
 
 class TestPaymentRequest(BaseModel):
     items: list[PaymentItem]
+    delivery_address_id: int
 
 
 def is_payment_test_mode_enabled() -> bool:
@@ -72,6 +76,20 @@ def create_payment_order(
             detail="Cart is empty",
         )
 
+    delivery_address = (
+        db.query(CustomerAddress)
+        .filter(
+            CustomerAddress.id == data.delivery_address_id,
+            CustomerAddress.customer_id == customer.id,
+        )
+        .first()
+    )
+    if delivery_address is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Delivery address not found or does not belong to you",
+        )
+
     cart_items = [
         item.model_dump()
         for item in data.items
@@ -99,6 +117,19 @@ def create_payment_order(
 
         payment_attempt = PaymentAttempt(
             customer_id=customer.id,
+            delivery_address_id=delivery_address.id,
+            delivery_address_snapshot={
+                "id": delivery_address.id,
+                "recipient_name": delivery_address.recipient_name,
+                "mobile": delivery_address.mobile,
+                "house_number": delivery_address.house_number,
+                "street": delivery_address.street,
+                "landmark": delivery_address.landmark,
+                "area": delivery_address.area,
+                "city": delivery_address.city,
+                "state": delivery_address.state,
+                "postal_code": delivery_address.postal_code,
+            },
             razorpay_order_id=razorpay_order["id"],
             amount=amount_paise,
             cart_items=cart_items,
@@ -187,6 +218,15 @@ def verify_payment(
             detail="Payment attempt is not valid for verification",
         )
 
+    if not attempt.delivery_address_snapshot:
+        raise HTTPException(
+            status_code=400,
+            detail="Payment attempt has no saved delivery address",
+        )
+    delivery_address = SimpleNamespace(
+        **attempt.delivery_address_snapshot
+    )
+
     # 4. Verify Razorpay signature
     try:
         client.utility.verify_payment_signature({
@@ -247,6 +287,7 @@ def verify_payment(
             payment_method="RAZORPAY",
             razorpay_order_id=data.razorpay_order_id,
             razorpay_payment_id=data.razorpay_payment_id,
+            delivery_address=delivery_address,
         )
 
         # 8. Mark payment attempt as paid
@@ -309,6 +350,20 @@ def simulate_successful_payment(
             detail="Cart is empty",
         )
 
+    delivery_address = (
+        db.query(CustomerAddress)
+        .filter(
+            CustomerAddress.id == data.delivery_address_id,
+            CustomerAddress.customer_id == customer.id,
+        )
+        .first()
+    )
+    if delivery_address is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Delivery address not found or does not belong to you",
+        )
+
     cart_items = [
         item.model_dump()
         for item in data.items
@@ -344,6 +399,7 @@ def simulate_successful_payment(
             payment_method="RAZORPAY",
             razorpay_order_id=test_razorpay_order_id,
             razorpay_payment_id=test_razorpay_payment_id,
+            delivery_address=delivery_address,
         )
 
     except ValueError as exc:

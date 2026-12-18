@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import AddressManager from "../components/AddressManager";
 import {
   getCustomerToken,
@@ -196,6 +196,7 @@ function OrderCard({ order, onTrack, onOrderAgain, reordering }) {
 }
 
 export default function CustomerDashboard() {
+  const location = useLocation();
   const navigate = useNavigate();
   const handleSessionExpired = useCallback(() => {
     if (authExpiredRef.current) return;
@@ -209,7 +210,9 @@ export default function CustomerDashboard() {
 
     navigate("/login", { replace: true });
   }, [navigate]);
-  const [section, setSection] = useState("overview");
+  const [section, setSection] = useState(
+    location.state?.section || "overview"
+  );
   const [profile, setProfile] = useState(null);
   const [profileForm, setProfileForm] = useState({ ...EMPTY_PROFILE });
   const [orders, setOrders] = useState([]);

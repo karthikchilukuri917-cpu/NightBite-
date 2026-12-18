@@ -440,6 +440,32 @@ class Order(Base):
         nullable=False,
     )
 
+    delivery_address_id = Column(
+        Integer,
+        ForeignKey("customer_addresses.id"),
+        nullable=True,
+    )
+
+    delivery_recipient_name = Column(
+        String(150),
+        nullable=True,
+    )
+
+    delivery_mobile = Column(
+        String(30),
+        nullable=True,
+    )
+
+    delivery_address = Column(
+        Text,
+        nullable=True,
+    )
+
+    delivery_postal_code = Column(
+        String(15),
+        nullable=True,
+    )
+
     restaurant_id = Column(
         Integer,
         ForeignKey("restaurants.id"),
@@ -658,6 +684,17 @@ class PaymentAttempt(Base):
         Integer,
         ForeignKey("customers.id"),
         nullable=False,
+    )
+
+    delivery_address_id = Column(
+        Integer,
+        ForeignKey("customer_addresses.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    delivery_address_snapshot = Column(
+        JSON,
+        nullable=True,
     )
 
     razorpay_order_id = Column(

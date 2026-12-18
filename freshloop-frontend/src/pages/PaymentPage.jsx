@@ -13,6 +13,9 @@ function PaymentPage() {
   const [loading, setLoading] = useState(true);
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [error, setError] = useState("");
+  const [deliveryAddressId, setDeliveryAddressId] = useState(
+    sessionStorage.getItem("nightbite_selected_address_id") || ""
+  );
 
   useEffect(() => {
     loadCartAndCalculate();
@@ -93,6 +96,10 @@ function PaymentPage() {
       );
     }
 
+    if (!deliveryAddressId) {
+      throw new Error("Please select a delivery address.");
+    }
+
     const response = await fetch(
       `${API_URL}/orders`,
       {
@@ -108,6 +115,8 @@ function PaymentPage() {
           })),
 
           payment_method: paymentMethod,
+
+          delivery_address_id: Number(deliveryAddressId),
 
           razorpay_order_id:
             razorpayOrderId,
@@ -165,6 +174,8 @@ function PaymentPage() {
       );
 
       localStorage.removeItem("cart");
+      sessionStorage.removeItem("nightbite_selected_address_id");
+      setDeliveryAddressId("");
 
       navigate("/tracking", { replace: true });
     } catch (err) {
@@ -214,6 +225,10 @@ function PaymentPage() {
       throw new Error("Please login again.");
     }
 
+    if (!deliveryAddressId) {
+      throw new Error("Please select a delivery address.");
+    }
+
     const response = await fetch(
       `${API_URL}/payment/create-order`,
       {
@@ -227,6 +242,7 @@ function PaymentPage() {
             surplus_id: Number(item.surplus_id),
             quantity: Number(item.quantity),
           })),
+          delivery_address_id: Number(deliveryAddressId),
         }),
       }
     );
@@ -296,6 +312,10 @@ function PaymentPage() {
           );
         }
 
+        if (!deliveryAddressId) {
+          throw new Error("Please select a delivery address.");
+        }
+
         /*
          * This endpoint is DEVELOPMENT ONLY.
          *
@@ -319,6 +339,7 @@ function PaymentPage() {
                   item.quantity
                 ),
               })),
+              delivery_address_id: Number(deliveryAddressId),
             }),
           }
         );
@@ -363,6 +384,8 @@ function PaymentPage() {
         localStorage.removeItem(
           "cart"
         );
+        sessionStorage.removeItem("nightbite_selected_address_id");
+        setDeliveryAddressId("");
 
         navigate("/tracking", { replace: true });
       } catch (err) {
@@ -440,6 +463,8 @@ function PaymentPage() {
             );
 
             localStorage.removeItem("cart");
+            sessionStorage.removeItem("nightbite_selected_address_id");
+            setDeliveryAddressId("");
 
             navigate("/tracking", { replace: true });
           } catch (err) {

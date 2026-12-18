@@ -5,7 +5,7 @@ import razorpay
 
 from app.core.config import RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET
 from app.db.deps import get_db
-from app.db.models import Customer, Order, Surplus
+from app.db.models import Customer, CustomerAddress, Order, Surplus
 from app.services.auth_dependency import get_current_customer
 from app.services.checkout_service import calculate_checkout
 from app.services.order_service import create_orders, get_customer_orders
@@ -26,6 +26,7 @@ class OrderItemRequest(BaseModel):
 class CreateOrderRequest(BaseModel):
     items: list[OrderItemRequest]
     payment_method: str
+    delivery_address_id: int
     razorpay_order_id: str | None = None
     razorpay_payment_id: str | None = None
     razorpay_signature: str | None = None
@@ -36,6 +37,11 @@ def serialize_order(order):
     return {
         "id": order.id,
         "customer_id": order.customer_id,
+        "delivery_address_id": order.delivery_address_id,
+        "delivery_recipient_name": order.delivery_recipient_name,
+        "delivery_mobile": order.delivery_mobile,
+        "delivery_address": order.delivery_address,
+        "delivery_postal_code": order.delivery_postal_code,
         "restaurant_id": order.restaurant_id,
         "restaurant_name": (
             order.restaurant.name
@@ -173,6 +179,20 @@ def place_orders(
     """Create one order for an authenticated customer's cart."""
 
     customer_id = customer.id
+    delivery_address = (
+        db.query(CustomerAddress)
+        .filter(
+            CustomerAddress.id == data.delivery_address_id,
+            CustomerAddress.customer_id == customer_id,
+        )
+        .first()
+    )
+    if delivery_address is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Delivery address not found or does not belong to you",
+        )
+
     payment_method = data.payment_method.strip().upper()
 
     if payment_method not in {"COD", "RAZORPAY"}:
@@ -267,6 +287,7 @@ def place_orders(
             payment_method=payment_method,
             razorpay_order_id=data.razorpay_order_id,
             razorpay_payment_id=data.razorpay_payment_id,
+            delivery_address=delivery_address,
         )
     except ValueError as exc:
         raise HTTPException(
