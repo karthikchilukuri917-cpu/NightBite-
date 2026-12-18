@@ -505,6 +505,48 @@ export default function RestaurantDashboard() {
     loadDashboard();
   }, []);
 
+  useEffect(() => {
+    if (!token) return undefined;
+
+    const loadUnreadNotificationCount = async () => {
+      try {
+        const response = await fetch(
+          `${API_URL}/restaurant/notifications`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+
+        if (response.status === 401) {
+          handleUnauthorized();
+          return;
+        }
+
+        if (!response.ok) {
+          throw new Error("Unable to load notification count.");
+        }
+
+        const data = await response.json();
+        setNotificationUnreadCount(
+          Number(data.unread_count) || 0
+        );
+      } catch (err) {
+        console.error("Notification count error:", err);
+      }
+    };
+
+    loadUnreadNotificationCount();
+
+    const interval = setInterval(
+      loadUnreadNotificationCount,
+      15000
+    );
+
+    return () => clearInterval(interval);
+  }, [token, handleUnauthorized]);
+
   // Automatically refresh dashboard data every 10 seconds.
   useEffect(() => {
     const refreshInterval = setInterval(() => {
@@ -1147,26 +1189,28 @@ export default function RestaurantDashboard() {
               )}
             </button>
 
-            <div style={styles.profile}>
+            <button
+              type="button"
+              style={styles.profileButton}
+              onClick={() => setActiveTab("profile")}
+              aria-label="Open restaurant profile"
+            >
               <div style={styles.profileAvatar}>
-                {restaurantName
-                  .charAt(0)
-                  .toUpperCase()}
+                {restaurantName.charAt(0).toUpperCase()}
               </div>
 
-              <div
-                style={styles.profileInfo}
-                className="nightbite-profile-info"
-              >
+              <div style={styles.profileInfo}>
                 <span style={styles.profileName}>
                   {restaurantName}
                 </span>
 
                 <span style={styles.profileRole}>
-                  Restaurant
+                  Restaurant Profile
                 </span>
               </div>
-            </div>
+
+              <span style={styles.profileChevron}>›</span>
+            </button>
           </div>
         </header>
 
@@ -2745,6 +2789,8 @@ function StatCard({
 const styles = {
   page: {
     minHeight: "100vh",
+    paddingTop: "68px",
+    boxSizing: "border-box",
     background: "#080808",
     color: "#F2F2F2",
     display: "flex",
@@ -2756,7 +2802,7 @@ const styles = {
 
   sidebar: {
     width: "245px",
-    minHeight: "100vh",
+    minHeight: "calc(100vh - 68px)",
     background: "#0D0D0D",
     borderRight: "1px solid #242424",
     display: "flex",
@@ -2906,10 +2952,23 @@ const styles = {
     textAlign: "center",
   },
 
-  profile: {
+  profileButton: {
     display: "flex",
     alignItems: "center",
     gap: "9px",
+    padding: "5px 10px",
+    border: "1px solid transparent",
+    borderRadius: "9px",
+    background: "transparent",
+    cursor: "pointer",
+    textAlign: "left",
+    transition: "all 0.2s ease",
+  },
+
+  profileChevron: {
+    color: "#C9A96E",
+    fontSize: "18px",
+    marginLeft: "4px",
   },
 
   profileAvatar: {

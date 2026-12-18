@@ -47,7 +47,9 @@ function AppLayout() {
     "/restaurant/register",
   ];
 
-  const hideGlobalUI = noGlobalUIPaths.includes(location.pathname);
+  const hideGlobalUI =
+    noGlobalUIPaths.includes(location.pathname) ||
+    location.pathname.startsWith("/restaurant/");
 
   return (
     <>
