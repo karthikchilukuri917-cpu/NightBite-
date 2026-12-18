@@ -472,6 +472,7 @@ def restaurant_revenue_analytics(
             if total_orders
             else 0
         ),
+        "total_paid_orders": total_orders,
         "trend": trend,
     }
 

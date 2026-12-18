@@ -1274,6 +1274,7 @@ export default function RestaurantDashboard() {
                     ["Today's Revenue", revenueAnalytics.today_revenue],
                     ["Last 7 Days", revenueAnalytics.week_revenue],
                     ["This Month", revenueAnalytics.month_revenue],
+                    ["Successful Orders", revenueAnalytics.total_paid_orders],
                     ["Average Order Value", revenueAnalytics.average_order_value],
                   ].map(([label, value]) => (
                     <div
@@ -1297,10 +1298,12 @@ export default function RestaurantDashboard() {
                         color: "#d6b56d",
                         fontSize: "23px",
                       }}>
-                        ₹{Number(value || 0).toLocaleString("en-IN", {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}
+                        {label === "Successful Orders"
+                          ? Number(value || 0).toLocaleString("en-IN")
+                          : `₹${Number(value || 0).toLocaleString("en-IN", {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}`}
                       </strong>
                     </div>
                   ))}
