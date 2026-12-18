@@ -9,6 +9,7 @@ import SurplusInventoryManager from "../components/SurplusInventoryManager";
 import RestaurantProfilePanel from "../components/RestaurantProfilePanel";
 import NotificationsPanel from "../components/NotificationsPanel";
 import SettingsPanel from "../components/SettingsPanel";
+import InsightsPanel from "../components/InsightsPanel";
 
 const API_URL =
   import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
@@ -43,6 +44,11 @@ export default function RestaurantDashboard() {
   const [historyStatus, setHistoryStatus] = useState("ALL");
   const [historySkip, setHistorySkip] = useState(0);
   const [historyTotal, setHistoryTotal] = useState(0);
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [sortBy, setSortBy] = useState("date_desc");
+  const [exportingOrders, setExportingOrders] = useState(false);
+  const [exportError, setExportError] = useState("");
   const [historyStats, setHistoryStats] = useState({
     all: 0,
     pending: 0,
@@ -227,7 +233,10 @@ export default function RestaurantDashboard() {
   const loadOrderHistory = useCallback(async (
     skip = 0,
     searchValue = historySearch,
-    statusValue = historyStatus
+    statusValue = historyStatus,
+    dateFromValue = dateFrom,
+    dateToValue = dateTo,
+    sortValue = sortBy,
   ) => {
     if (!token) return;
 
@@ -247,6 +256,13 @@ export default function RestaurantDashboard() {
       if (statusValue !== "ALL") {
         params.set("status", statusValue);
       }
+      if (dateFromValue) {
+        params.set("date_from", dateFromValue);
+      }
+      if (dateToValue) {
+        params.set("date_to", dateToValue);
+      }
+      params.set("sort_by", sortValue);
 
       const response = await fetch(
         `${API_URL}/restaurant/orders?${params.toString()}`,
@@ -295,7 +311,124 @@ export default function RestaurantDashboard() {
     } finally {
       setHistoryLoading(false);
     }
-  }, [token, navigate, historySearch, historyStatus]);
+  }, [
+    token,
+    navigate,
+    historySearch,
+    historyStatus,
+    dateFrom,
+    dateTo,
+    sortBy,
+  ]);
+
+  const exportOrdersCSV = async () => {
+    if (!token) {
+      handleUnauthorized();
+      return;
+    }
+
+    setExportingOrders(true);
+    setExportError("");
+    try {
+      const exportedOrders = [];
+      let skip = 0;
+      let hasMore = true;
+
+      while (hasMore) {
+        const params = new URLSearchParams({
+          skip: String(skip),
+          limit: "100",
+          sort_by: sortBy,
+        });
+        if (historySearch.trim()) {
+          params.set("search", historySearch.trim());
+        }
+        if (historyStatus !== "ALL") {
+          params.set("status", historyStatus);
+        }
+        if (dateFrom) {
+          params.set("date_from", dateFrom);
+        }
+        if (dateTo) {
+          params.set("date_to", dateTo);
+        }
+
+        const response = await fetch(
+          `${API_URL}/restaurant/orders?${params.toString()}`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+          }
+        );
+        if (response.status === 401) {
+          handleUnauthorized();
+          return;
+        }
+
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(
+            data.detail || "Unable to export order history."
+          );
+        }
+
+        exportedOrders.push(...(data.orders || []));
+        hasMore = Boolean(data.has_more);
+        if (hasMore && (!data.orders || data.orders.length === 0)) {
+          throw new Error("Order export stopped before all pages were loaded.");
+        }
+        skip += (data.orders || []).length;
+      }
+
+      const csvCell = (value) =>
+        `"${String(value ?? "").replace(/"/g, '""')}"`;
+      const safeTextCell = (value) => {
+        const text = String(value ?? "");
+        return csvCell(/^\s*[=+\-@]/.test(text) ? `'${text}` : text);
+      };
+      const headers = [
+        "Order ID",
+        "Date",
+        "Customer",
+        "Status",
+        "Total (INR)",
+      ];
+      const rows = exportedOrders.map((order) => [
+        csvCell(order.id),
+        safeTextCell(
+          order.created_at
+            ? new Date(order.created_at).toLocaleString("en-IN")
+            : ""
+        ),
+        safeTextCell(order.customer?.name || "Customer"),
+        safeTextCell(order.status || ""),
+        csvCell(Number(order.total_price) || 0),
+      ]);
+      const csv = [
+        headers.map(csvCell).join(","),
+        ...rows.map((row) => row.join(",")),
+      ].join("\r\n");
+      const blob = new Blob(["\uFEFF", csv], {
+        type: "text/csv;charset=utf-8;",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `nightbite-orders-${new Date()
+        .toISOString()
+        .slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (exportFailure) {
+      console.error("Order export error:", exportFailure);
+      setExportError(
+        exportFailure.message || "Unable to export order history."
+      );
+    } finally {
+      setExportingOrders(false);
+    }
+  };
 
   useEffect(() => {
     if (!showOrderHistory) return;
@@ -312,6 +445,9 @@ export default function RestaurantDashboard() {
   }, [
     historySearch,
     historyStatus,
+    dateFrom,
+    dateTo,
+    sortBy,
     showOrderHistory,
     loadOrderHistory,
   ]);
@@ -905,6 +1041,21 @@ export default function RestaurantDashboard() {
             type="button"
             style={{
               ...styles.navItem,
+              ...(activeTab === "insights" ? styles.activeNavItem : {}),
+            }}
+            onClick={() => setActiveTab("insights")}
+          >
+            <span style={styles.navIcon}>
+              ◷
+            </span>
+
+            Insights
+          </button>
+
+          <button
+            type="button"
+            style={{
+              ...styles.navItem,
               ...(activeTab === "profile" ? styles.activeNavItem : {}),
             }}
             onClick={() => setActiveTab("profile")}
@@ -1090,6 +1241,68 @@ export default function RestaurantDashboard() {
                   </button>
                 ))}
               </div>
+
+              <div className="nb-p4-toolbar">
+                <label>
+                  <span className="sr-only">Orders from date</span>
+                  <input
+                    type="date"
+                    className="nb-p4-input"
+                    value={dateFrom}
+                    max={dateTo || undefined}
+                    onChange={(event) => {
+                      setDateFrom(event.target.value);
+                      setHistorySkip(0);
+                    }}
+                    aria-label="Orders from date"
+                  />
+                </label>
+                <label>
+                  <span className="sr-only">Orders to date</span>
+                  <input
+                    type="date"
+                    className="nb-p4-input"
+                    value={dateTo}
+                    min={dateFrom || undefined}
+                    onChange={(event) => {
+                      setDateTo(event.target.value);
+                      setHistorySkip(0);
+                    }}
+                    aria-label="Orders to date"
+                  />
+                </label>
+                <label>
+                  <span className="sr-only">Sort orders</span>
+                  <select
+                    className="nb-p4-select"
+                    value={sortBy}
+                    onChange={(event) => {
+                      setSortBy(event.target.value);
+                      setHistorySkip(0);
+                    }}
+                    aria-label="Sort orders"
+                  >
+                    <option value="date_desc">Newest First</option>
+                    <option value="date_asc">Oldest First</option>
+                    <option value="price_desc">Highest Price</option>
+                    <option value="price_asc">Lowest Price</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="nb-p4-btn-gold"
+                  onClick={exportOrdersCSV}
+                  disabled={exportingOrders || historyLoading}
+                >
+                  {exportingOrders ? "Preparing CSV..." : "Export CSV"}
+                </button>
+              </div>
+
+              {exportError && (
+                <p role="alert" style={{ color: "#ff7777" }}>
+                  {exportError}
+                </p>
+              )}
 
               <div className="restaurant-order-filters">
                 <input
@@ -1290,6 +1503,13 @@ export default function RestaurantDashboard() {
 
         {activeTab === "settings" && (
           <SettingsPanel
+            token={token}
+            onUnauthorized={handleUnauthorized}
+          />
+        )}
+
+        {activeTab === "insights" && (
+          <InsightsPanel
             token={token}
             onUnauthorized={handleUnauthorized}
           />

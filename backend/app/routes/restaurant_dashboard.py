@@ -1,13 +1,20 @@
-from datetime import datetime, timedelta
+from collections import Counter, defaultdict
+from datetime import date, datetime, timedelta, timezone
 
 import pytz
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import and_, func, or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.db.deps import get_db
-from app.db.models import Order, Restaurant, RestaurantNotification, Surplus
+from app.db.models import (
+    Order,
+    OrderItem,
+    Restaurant,
+    RestaurantNotification,
+    Surplus,
+)
 from app.services.auth_dependency import get_current_restaurant
 
 
@@ -248,9 +255,30 @@ def restaurant_order_history(
     limit: int = Query(20, ge=1, le=100),
     search: str | None = Query(None, max_length=30),
     status: str | None = Query(None),
+    date_from: date | None = Query(None),
+    date_to: date | None = Query(None),
+    sort_by: str = Query("date_desc"),
     restaurant: Restaurant = Depends(get_current_restaurant),
     db: Session = Depends(get_db),
 ):
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(
+            status_code=422,
+            detail="date_from must be on or before date_to.",
+        )
+
+    sort_columns = {
+        "date_desc": (Order.created_at.desc(), Order.id.desc()),
+        "date_asc": (Order.created_at.asc(), Order.id.asc()),
+        "price_desc": (Order.total_price.desc(), Order.id.desc()),
+        "price_asc": (Order.total_price.asc(), Order.id.asc()),
+    }
+    if sort_by not in sort_columns:
+        raise HTTPException(
+            status_code=422,
+            detail="sort_by must be date_desc, date_asc, price_desc, or price_asc.",
+        )
+
     restaurant_query = db.query(Order).filter(
         Order.restaurant_id == restaurant.id
     )
@@ -284,6 +312,20 @@ def restaurant_order_history(
     }
 
     base_query = restaurant_query
+
+    if date_from:
+        start_ist = IST.localize(
+            datetime.combine(date_from, datetime.min.time())
+        )
+        start_utc = start_ist.astimezone(pytz.UTC).replace(tzinfo=None)
+        base_query = base_query.filter(Order.created_at >= start_utc)
+
+    if date_to:
+        end_ist = IST.localize(
+            datetime.combine(date_to + timedelta(days=1), datetime.min.time())
+        )
+        end_utc = end_ist.astimezone(pytz.UTC).replace(tzinfo=None)
+        base_query = base_query.filter(Order.created_at < end_utc)
 
     # Search by order ID across the entire restaurant history.
     if search and search.strip():
@@ -322,7 +364,7 @@ def restaurant_order_history(
     total = base_query.count()
     history_orders = (
         base_query
-        .order_by(Order.created_at.desc())
+        .order_by(*sort_columns[sort_by])
         .offset(skip)
         .limit(limit)
         .all()
@@ -478,6 +520,104 @@ def restaurant_revenue_analytics(
         ),
         "total_paid_orders": total_orders,
         "trend": trend,
+    }
+
+
+@router.get("/analytics/insights")
+def get_restaurant_insights(
+    days: int = Query(default=30, ge=1, le=365),
+    db: Session = Depends(get_db),
+    restaurant: Restaurant = Depends(get_current_restaurant),
+):
+    """Return food performance, customer retention, and peak ordering hours."""
+    since = (
+        datetime.now(timezone.utc).replace(tzinfo=None)
+        - timedelta(days=days)
+    )
+    orders = (
+        db.query(Order)
+        .options(
+            joinedload(Order.items).joinedload(OrderItem.surplus)
+        )
+        .filter(
+            Order.restaurant_id == restaurant.id,
+            Order.created_at >= since,
+            func.upper(Order.status).notin_(("CANCELLED", "REJECTED")),
+        )
+        .all()
+    )
+
+    customer_order_counts = Counter()
+    customer_spend = defaultdict(float)
+    hourly_counts = Counter()
+    item_stats = defaultdict(
+        lambda: {"name": "", "qty": 0, "revenue": 0.0}
+    )
+
+    for order in orders:
+        customer_id = order.customer_id
+        if customer_id is not None:
+            customer_order_counts[customer_id] += 1
+            customer_spend[customer_id] += float(order.total_price or 0)
+
+        if order.created_at is not None:
+            created_at = order.created_at
+            if created_at.tzinfo is None:
+                created_at = pytz.UTC.localize(created_at)
+            hour = created_at.astimezone(IST).hour
+            hourly_counts[hour] += 1
+
+        for line in order.items or []:
+            name = (
+                line.surplus.item
+                if line.surplus is not None
+                else "Item"
+            )
+            quantity = int(line.quantity or 0)
+            unit_price = float(line.unit_price or 0)
+
+            item_stats[name]["name"] = name
+            item_stats[name]["qty"] += quantity
+            item_stats[name]["revenue"] += quantity * unit_price
+
+    unique_customers = len(customer_order_counts)
+    repeat_customers = sum(
+        1 for count in customer_order_counts.values() if count > 1
+    )
+    new_customers = unique_customers - repeat_customers
+
+    top_items = sorted(
+        item_stats.values(),
+        key=lambda item: item["revenue"],
+        reverse=True,
+    )[:8]
+    peak_hours = sorted(
+        (
+            {"hour": f"{hour:02d}:00", "orders": count}
+            for hour, count in hourly_counts.items()
+        ),
+        key=lambda item: item["orders"],
+        reverse=True,
+    )[:6]
+
+    return {
+        "window_days": days,
+        "total_orders": len(orders),
+        "unique_customers": unique_customers,
+        "new_customers": new_customers,
+        "repeat_customers": repeat_customers,
+        "repeat_rate": (
+            round((repeat_customers / unique_customers) * 100, 1)
+            if unique_customers
+            else 0.0
+        ),
+        "avg_spend_per_customer": (
+            round(sum(customer_spend.values()) / unique_customers, 2)
+            if unique_customers
+            else 0.0
+        ),
+        "top_items": top_items,
+        "peak_hours": peak_hours,
     }
 
 
