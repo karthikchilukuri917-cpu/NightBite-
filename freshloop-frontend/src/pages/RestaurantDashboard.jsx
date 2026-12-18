@@ -33,6 +33,14 @@ export default function RestaurantDashboard() {
   const [historyStatus, setHistoryStatus] = useState("ALL");
   const [historySkip, setHistorySkip] = useState(0);
   const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyStats, setHistoryStats] = useState({
+    all: 0,
+    pending: 0,
+    preparing: 0,
+    out_for_delivery: 0,
+    delivered: 0,
+    cancelled: 0,
+  });
   const [historyHasMore, setHistoryHasMore] = useState(false);
 
   const [orderActionError, setOrderActionError] = useState("");
@@ -194,6 +202,16 @@ export default function RestaurantDashboard() {
       setHistoryTotal(data.total || 0);
       setHistorySkip(data.skip || 0);
       setHistoryHasMore(Boolean(data.has_more));
+      setHistoryStats(
+        data.status_counts || {
+          all: 0,
+          pending: 0,
+          preparing: 0,
+          out_for_delivery: 0,
+          delivered: 0,
+          cancelled: 0,
+        }
+      );
     } catch (err) {
       console.error("Order history error:", err);
 
@@ -550,6 +568,169 @@ export default function RestaurantDashboard() {
       .toUpperCase();
   };
 
+  const printOrderReceipt = (order) => {
+    const printWindow = window.open("", "_blank", "width=800,height=900");
+
+    if (!printWindow) {
+      alert("Please allow pop-ups to print the receipt.");
+      return;
+    }
+
+    const escapeHTML = (value) =>
+      String(value ?? "").replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[char]);
+
+    const itemsHTML = (order.items || []).map((item) => `
+      <tr>
+        <td>${escapeHTML(item.item_name)}</td>
+        <td>${escapeHTML(item.quantity)}</td>
+        <td>₹${Number(item.unit_price || 0).toFixed(2)}</td>
+        <td>₹${Number(item.subtotal || 0).toFixed(2)}</td>
+      </tr>
+    `).join("");
+
+    printWindow.onload = () => {
+      printWindow.focus();
+      printWindow.print();
+    };
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>NightBite Order #${escapeHTML(order.id)}</title>
+        <style>
+          body {
+            font-family: Arial, sans-serif;
+            max-width: 700px;
+            margin: 40px auto;
+            padding: 20px;
+            color: #222;
+          }
+
+          h1 {
+            text-align: center;
+            letter-spacing: 3px;
+          }
+
+          .subtitle {
+            text-align: center;
+            color: #777;
+          }
+
+          hr {
+            border: none;
+            border-top: 1px dashed #aaa;
+            margin: 20px 0;
+          }
+
+          table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+          }
+
+          th, td {
+            padding: 12px 6px;
+            border-bottom: 1px solid #ddd;
+            text-align: left;
+          }
+
+          .amount {
+            text-align: right;
+          }
+
+          .total {
+            font-size: 20px;
+            font-weight: bold;
+          }
+
+          .footer {
+            text-align: center;
+            margin-top: 35px;
+            color: #777;
+            font-size: 12px;
+          }
+
+          @media print {
+            body {
+              margin: 10px auto;
+            }
+          }
+        </style>
+      </head>
+
+      <body>
+        <h1>NIGHTBITE</h1>
+        <p class="subtitle">Restaurant Order Receipt</p>
+
+        <hr>
+
+        <h3>Order #${escapeHTML(order.id)}</h3>
+        <p>Date: ${escapeHTML(
+          order.created_at
+            ? new Date(order.created_at).toLocaleString("en-IN")
+            : "Unavailable"
+        )}</p>
+        <p>Status: ${escapeHTML(formatOrderStatus(order.status))}</p>
+        <p>Payment: ${escapeHTML(order.payment_method || "Unavailable")}</p>
+
+        <hr>
+
+        <h3>Customer Details</h3>
+        <p>Name: ${escapeHTML(order.customer?.name || "Not available")}</p>
+        <p>Email: ${escapeHTML(order.customer?.email || "Not available")}</p>
+        <p>Mobile: ${escapeHTML(order.customer?.mobile || "Not available")}</p>
+        <p>Address: ${escapeHTML(order.customer?.address || "Not available")}</p>
+
+        <hr>
+
+        <h3>Ordered Items</h3>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Qty</th>
+              <th>Price</th>
+              <th>Subtotal</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${itemsHTML}
+          </tbody>
+        </table>
+
+        <hr>
+
+        <div class="amount">
+          <p>Subtotal: ₹${Number(order.subtotal || 0).toFixed(2)}</p>
+          <p>Tax: ₹${Number(order.tax || 0).toFixed(2)}</p>
+          <p>Delivery Fee: ₹${Number(order.delivery_fee || 0).toFixed(2)}</p>
+          <p>Night Fee: ₹${Number(order.night_fee || 0).toFixed(2)}</p>
+          <p class="total">
+            Total: ₹${Number(order.total_price || 0).toFixed(2)}
+          </p>
+        </div>
+
+        <hr>
+
+        <div class="footer">
+          <p>Thank you for using NightBite.</p>
+          <p>Reducing food waste, one meal at a time.</p>
+        </div>
+      </body>
+      </html>
+    `);
+
+    printWindow.document.close();
+  };
+
   const getOrderProgress = (status) => {
     const progressMap = {
       PLACED: 1,
@@ -775,6 +956,54 @@ export default function RestaurantDashboard() {
                 </button>
               </div>
 
+              <div style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(135px, 1fr))",
+                gap: "12px",
+                marginBottom: "22px",
+              }}>
+                {[
+                  ["All Orders", historyStats.all, "ALL"],
+                  ["Pending", historyStats.pending, "PENDING"],
+                  ["Preparing", historyStats.preparing, "PREPARING_GROUP"],
+                  ["Out for Delivery", historyStats.out_for_delivery, "OUT_FOR_DELIVERY"],
+                  ["Delivered", historyStats.delivered, "DELIVERED"],
+                  ["Cancelled", historyStats.cancelled, "CANCELLED"],
+                ].map(([label, count, status]) => (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => setHistoryStatus(status)}
+                    style={{
+                      background: historyStatus === status ? "#302819" : "#181818",
+                      border: historyStatus === status
+                        ? "1px solid #c6a15b"
+                        : "1px solid #333",
+                      borderRadius: "9px",
+                      padding: "15px",
+                      textAlign: "left",
+                      cursor: "pointer",
+                      color: "#eee",
+                    }}
+                  >
+                    <div style={{
+                      color: "#999",
+                      fontSize: "11px",
+                      marginBottom: "8px",
+                    }}>
+                      {label}
+                    </div>
+
+                    <strong style={{
+                      color: "#d6b56d",
+                      fontSize: "23px",
+                    }}>
+                      {count}
+                    </strong>
+                  </button>
+                ))}
+              </div>
+
               <div className="restaurant-order-filters">
                 <input
                   type="search"
@@ -789,10 +1018,8 @@ export default function RestaurantDashboard() {
                   onChange={(event) => setHistoryStatus(event.target.value)}
                 >
                   <option value="ALL">All Orders</option>
-                  <option value="PLACED">Placed</option>
-                  <option value="PAID">Paid</option>
-                  <option value="ACCEPTED">Accepted</option>
-                  <option value="PREPARING">Preparing</option>
+                  <option value="PENDING">Pending</option>
+                  <option value="PREPARING_GROUP">Preparing</option>
                   <option value="OUT_FOR_DELIVERY">Out for Delivery</option>
                   <option value="DELIVERED">Delivered</option>
                   <option value="CANCELLED">Cancelled</option>
@@ -1750,7 +1977,7 @@ export default function RestaurantDashboard() {
 
                   <button
                     type="button"
-                    onClick={() => window.print()}
+                    onClick={() => printOrderReceipt(selectedOrder)}
                     style={detailActionButtonStyle}
                   >
                     Print Order

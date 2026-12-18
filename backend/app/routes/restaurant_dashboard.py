@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 import pytz
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.db.deps import get_db
@@ -246,9 +247,39 @@ def restaurant_order_history(
     restaurant: Restaurant = Depends(get_current_restaurant),
     db: Session = Depends(get_db),
 ):
-    base_query = db.query(Order).filter(
+    restaurant_query = db.query(Order).filter(
         Order.restaurant_id == restaurant.id
     )
+
+    status_rows = (
+        restaurant_query
+        .with_entities(
+            Order.status,
+            func.count(Order.id),
+        )
+        .group_by(Order.status)
+        .all()
+    )
+    raw_counts = {
+        (order_status or "").upper(): count
+        for order_status, count in status_rows
+    }
+    status_counts = {
+        "all": sum(raw_counts.values()),
+        "pending": (
+            raw_counts.get("PLACED", 0)
+            + raw_counts.get("PAID", 0)
+        ),
+        "preparing": (
+            raw_counts.get("ACCEPTED", 0)
+            + raw_counts.get("PREPARING", 0)
+        ),
+        "out_for_delivery": raw_counts.get("OUT_FOR_DELIVERY", 0),
+        "delivered": raw_counts.get("DELIVERED", 0),
+        "cancelled": raw_counts.get("CANCELLED", 0),
+    }
+
+    base_query = restaurant_query
 
     # Search by order ID across the entire restaurant history.
     if search and search.strip():
@@ -261,6 +292,7 @@ def restaurant_order_history(
                 "limit": limit,
                 "has_more": False,
                 "orders": [],
+                "status_counts": status_counts,
             }
 
         base_query = base_query.filter(
@@ -268,10 +300,20 @@ def restaurant_order_history(
         )
 
     # Filter by order status.
-    if status and status.upper() != "ALL":
-        base_query = base_query.filter(
-            Order.status == status.strip().upper()
-        )
+    if status:
+        normalized_status = status.strip().upper()
+        if normalized_status == "PENDING":
+            base_query = base_query.filter(
+                Order.status.in_(("PLACED", "PAID"))
+            )
+        elif normalized_status == "PREPARING_GROUP":
+            base_query = base_query.filter(
+                Order.status.in_(("ACCEPTED", "PREPARING"))
+            )
+        elif normalized_status != "ALL":
+            base_query = base_query.filter(
+                Order.status == normalized_status
+            )
 
     total = base_query.count()
     history_orders = (
@@ -340,6 +382,7 @@ def restaurant_order_history(
         "limit": limit,
         "has_more": skip + len(orders) < total,
         "orders": orders,
+        "status_counts": status_counts,
     }
 
 
