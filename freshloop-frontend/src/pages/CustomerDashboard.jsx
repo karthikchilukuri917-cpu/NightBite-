@@ -196,8 +196,8 @@ function OrderCard({ order, onTrack, onOrderAgain, reordering }) {
 }
 
 export default function CustomerDashboard() {
-  const location = useLocation();
   const navigate = useNavigate();
+  const location = useLocation();
   const handleSessionExpired = useCallback(() => {
     if (authExpiredRef.current) return;
 
