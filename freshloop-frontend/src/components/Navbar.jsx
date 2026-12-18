@@ -246,8 +246,6 @@ export default function Navbar() {
   }, []);
 
   const loadDeals = async () => {
-    if (deals.length) return;
-
     setSearchLoading(true);
 
     try {
@@ -258,9 +256,14 @@ export default function Navbar() {
         throw new Error(data.detail || "Unable to load deals.");
       }
 
-      setDeals(Array.isArray(data) ? data : []);
+      if (!Array.isArray(data)) {
+        throw new Error("Invalid marketplace response.");
+      }
+
+      setDeals(data);
     } catch (err) {
-      setError(err.message);
+      console.error("Search deals loading error:", err);
+      setError(err.message || "Unable to load deals.");
     } finally {
       setSearchLoading(false);
     }
