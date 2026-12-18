@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 const API_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:8000"
@@ -91,6 +91,7 @@ const readCart = () => {
 
 export default function PublicDeals() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [items, setItems] = useState([]);
   const [cart, setCart] = useState(readCart);
   const [loading, setLoading] = useState(true);
@@ -151,6 +152,35 @@ export default function PublicDeals() {
   useEffect(() => {
     loadDeals();
   }, []);
+
+  useEffect(() => {
+    const restaurantId = location.state?.scrollToRestaurantId;
+    if (restaurantId == null || loading) return;
+
+    const target = Array.from(
+      document.querySelectorAll("[data-restaurant-id]")
+    ).find(
+      (element) => element.dataset.restaurantId === String(restaurantId)
+    );
+    if (!target) return;
+
+    target.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+    navigate(
+      `${location.pathname}${location.search}${location.hash}`,
+      { replace: true, state: null }
+    );
+  }, [
+    items,
+    loading,
+    location.hash,
+    location.pathname,
+    location.search,
+    location.state,
+    navigate,
+  ]);
 
   const getCartQuantity = (itemId) => {
     const row = cart.find(
@@ -318,7 +348,11 @@ export default function PublicDeals() {
       </div>
 
       {Object.values(restaurants).map((restaurant) => (
-        <section key={restaurant.id} style={restaurantSection}>
+        <section
+          key={restaurant.id}
+          style={restaurantSection}
+          data-restaurant-id={restaurant.id}
+        >
           <h2 style={restaurantHeading}>{restaurant.name}</h2>
 
           <div style={grid}>

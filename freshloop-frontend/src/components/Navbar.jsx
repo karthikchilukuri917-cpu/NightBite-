@@ -300,23 +300,16 @@ export default function Navbar() {
 
   const scrollToResult = (type, id) => {
     setSearchOpen(false);
+    setSearchFocused(false);
 
-    if (!isCustomerDeals) {
-      navigate("/restaurants");
+    if (type === "food") {
+      navigate(`/food/${id}`);
       return;
     }
 
-    window.setTimeout(() => {
-      const selector =
-        type === "food"
-          ? `[data-surplus-id="${id}"]`
-          : `[data-restaurant-id="${id}"]`;
-
-      document.querySelector(selector)?.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
-    }, 150);
+    navigate("/restaurants", {
+      state: { scrollToRestaurantId: id },
+    });
   };
 
   const beginProfileEdit = () => {

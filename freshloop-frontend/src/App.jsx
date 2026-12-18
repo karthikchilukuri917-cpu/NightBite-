@@ -18,6 +18,7 @@ import CustomerLogin from "./pages/CustomerLogin";
 import OtpVerify from "./pages/OtpVerify";
 import AddressPage from "./pages/AddressPage";
 import PublicDeals from "./pages/PublicDeals";
+import FoodDetails from "./pages/FoodDetails";
 import Checkout from "./pages/Checkout";
 import PaymentPage from "./pages/PaymentPage";
 import TrackingPage from "./pages/TrackingPage";
@@ -96,6 +97,11 @@ function AppLayout() {
         <Route
           path="/restaurants"
           element={<PublicDeals />}
+        />
+
+        <Route
+          path="/food/:id"
+          element={<FoodDetails />}
         />
 
         <Route
