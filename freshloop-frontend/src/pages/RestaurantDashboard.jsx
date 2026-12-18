@@ -20,6 +20,9 @@ export default function RestaurantDashboard() {
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [revenueAnalytics, setRevenueAnalytics] = useState(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState("");
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
   const [orderSearch, setOrderSearch] = useState("");
   const [orderStatusFilter, setOrderStatusFilter] = useState("ALL");
@@ -60,6 +63,47 @@ export default function RestaurantDashboard() {
 
   const token = getRestaurantToken();
 
+  const loadRevenueAnalytics = useCallback(async () => {
+    if (!token) return;
+
+    setAnalyticsLoading(true);
+    setAnalyticsError("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/restaurant/analytics/revenue`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (response.status === 401) {
+        clearRestaurantSession();
+        navigate("/restaurant/login", { replace: true });
+        return;
+      }
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.detail || "Unable to load revenue analytics."
+        );
+      }
+
+      setRevenueAnalytics(data);
+    } catch (err) {
+      console.error("Revenue analytics error:", err);
+      setAnalyticsError(
+        err.message || "Unable to load revenue analytics."
+      );
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  }, [token, navigate]);
+
   const restaurantName =
     user?.restaurant_name ||
     localStorage.getItem("restaurant_name") ||
@@ -75,6 +119,10 @@ export default function RestaurantDashboard() {
       navigate("/restaurant/login", { replace: true });
     }
   }, [token, navigate]);
+
+  useEffect(() => {
+    loadRevenueAnalytics();
+  }, [loadRevenueAnalytics]);
 
   /* -------------------------------------------------------
      LOAD DASHBOARD
@@ -1179,6 +1227,180 @@ export default function RestaurantDashboard() {
 
         {!showOrderHistory && (
           <>
+        {/* REVENUE ANALYTICS */}
+
+        <section style={{ marginTop: "25px" }}>
+          <div style={styles.panel}>
+            <div style={styles.panelHeader}>
+              <div>
+                <h2 style={styles.panelTitle}>
+                  Revenue Analytics
+                </h2>
+
+                <p style={styles.panelSubtitle}>
+                  Your restaurant's financial performance
+                </p>
+              </div>
+
+              <button
+                type="button"
+                style={styles.secondaryButton}
+                onClick={loadRevenueAnalytics}
+                disabled={analyticsLoading}
+              >
+                Refresh
+              </button>
+            </div>
+
+            {analyticsError && (
+              <p role="alert" style={{ color: "#ff7777" }}>
+                {analyticsError}
+              </p>
+            )}
+
+            {analyticsLoading && !revenueAnalytics ? (
+              <div style={styles.loadingState}>
+                Loading revenue analytics...
+              </div>
+            ) : revenueAnalytics && (
+              <>
+                <div style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                  gap: "14px",
+                }}>
+                  {[
+                    ["Total Revenue", revenueAnalytics.total_revenue],
+                    ["Today's Revenue", revenueAnalytics.today_revenue],
+                    ["Last 7 Days", revenueAnalytics.week_revenue],
+                    ["This Month", revenueAnalytics.month_revenue],
+                    ["Average Order Value", revenueAnalytics.average_order_value],
+                  ].map(([label, value]) => (
+                    <div
+                      key={label}
+                      style={{
+                        background: "#181818",
+                        border: "1px solid #333",
+                        borderRadius: "10px",
+                        padding: "18px",
+                      }}
+                    >
+                      <p style={{
+                        color: "#999",
+                        fontSize: "11px",
+                        margin: "0 0 12px",
+                      }}>
+                        {label}
+                      </p>
+
+                      <strong style={{
+                        color: "#d6b56d",
+                        fontSize: "23px",
+                      }}>
+                        ₹{Number(value || 0).toLocaleString("en-IN", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                      </strong>
+                    </div>
+                  ))}
+                </div>
+
+                <div style={{
+                  marginTop: "22px",
+                  padding: "18px",
+                  background: "#181818",
+                  border: "1px solid #333",
+                  borderRadius: "10px",
+                }}>
+                  <h3 style={{
+                    color: "#d6b56d",
+                    fontSize: "14px",
+                    marginTop: 0,
+                  }}>
+                    Seven-Day Revenue Trend
+                  </h3>
+
+                  <div style={{
+                    display: "flex",
+                    alignItems: "flex-end",
+                    gap: "12px",
+                    height: "190px",
+                    paddingTop: "15px",
+                  }}>
+                    {revenueAnalytics.trend.map((day) => {
+                      const maximum = Math.max(
+                        ...revenueAnalytics.trend.map(
+                          (entry) => entry.revenue
+                        ),
+                        1
+                      );
+
+                      const height = Math.max(
+                        (day.revenue / maximum) * 130,
+                        day.revenue > 0 ? 8 : 3
+                      );
+
+                      return (
+                        <div
+                          key={day.date}
+                          style={{
+                            flex: 1,
+                            height: "100%",
+                            display: "flex",
+                            flexDirection: "column",
+                            justifyContent: "flex-end",
+                            alignItems: "center",
+                            gap: "7px",
+                          }}
+                          title={`₹${day.revenue} · ${day.orders} orders`}
+                        >
+                          <span style={{
+                            color: "#aaa",
+                            fontSize: "9px",
+                          }}>
+                            {day.revenue > 0
+                              ? `₹${Math.round(day.revenue)}`
+                              : "₹0"}
+                          </span>
+
+                          <div style={{
+                            width: "65%",
+                            maxWidth: "55px",
+                            height: `${height}px`,
+                            background: "linear-gradient(180deg, #d6b56d, #80612c)",
+                            borderRadius: "5px 5px 0 0",
+                          }} />
+
+                          <span style={{
+                            color: "#888",
+                            fontSize: "9px",
+                          }}>
+                            {new Date(
+                              `${day.date}T00:00:00`
+                            ).toLocaleDateString("en-IN", {
+                              weekday: "short",
+                            })}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <p style={{
+                  color: "#777",
+                  fontSize: "10px",
+                  marginTop: "14px",
+                }}>
+                  Based on successfully paid orders. COD revenue is
+                  counted after delivery.
+                </p>
+              </>
+            )}
+          </div>
+        </section>
+
         {/* WELCOME */}
 
         <section

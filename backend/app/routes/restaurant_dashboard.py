@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 import pytz
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from app.db.deps import get_db
@@ -383,6 +383,96 @@ def restaurant_order_history(
         "has_more": skip + len(orders) < total,
         "orders": orders,
         "status_counts": status_counts,
+    }
+
+
+@router.get("/analytics/revenue")
+def restaurant_revenue_analytics(
+    restaurant: Restaurant = Depends(get_current_restaurant),
+    db: Session = Depends(get_db),
+):
+    now = datetime.now(IST)
+    today_start = now.replace(
+        hour=0,
+        minute=0,
+        second=0,
+        microsecond=0,
+    )
+    tomorrow_start = today_start + timedelta(days=1)
+    week_start = today_start - timedelta(days=6)
+    month_start = today_start.replace(day=1)
+
+    today_utc = today_start.astimezone(pytz.UTC).replace(tzinfo=None)
+    tomorrow_utc = tomorrow_start.astimezone(pytz.UTC).replace(tzinfo=None)
+    week_utc = week_start.astimezone(pytz.UTC).replace(tzinfo=None)
+    month_utc = month_start.astimezone(pytz.UTC).replace(tzinfo=None)
+
+    revenue_query = db.query(Order).filter(
+        Order.restaurant_id == restaurant.id,
+        func.upper(Order.status) != "CANCELLED",
+        or_(
+            and_(
+                func.upper(Order.payment_method) == "RAZORPAY",
+                Order.razorpay_payment_id.isnot(None),
+                Order.razorpay_payment_id != "",
+            ),
+            and_(
+                func.upper(Order.payment_method) == "COD",
+                func.upper(Order.status) == "DELIVERED",
+            ),
+        ),
+    )
+
+    def revenue_summary(start_utc=None, end_utc=None):
+        query = revenue_query
+        if start_utc is not None:
+            query = query.filter(Order.created_at >= start_utc)
+        if end_utc is not None:
+            query = query.filter(Order.created_at < end_utc)
+
+        total, order_count = (
+            query
+            .with_entities(
+                func.coalesce(func.sum(Order.total_price), 0),
+                func.count(Order.id),
+            )
+            .one()
+        )
+
+        return round(float(total or 0), 2), order_count
+
+    total_revenue, total_orders = revenue_summary()
+    today_revenue, _ = revenue_summary(today_utc, tomorrow_utc)
+    week_revenue, _ = revenue_summary(week_utc, tomorrow_utc)
+    month_revenue, _ = revenue_summary(month_utc, tomorrow_utc)
+
+    trend = []
+    for day_offset in range(7):
+        day_start = week_start + timedelta(days=day_offset)
+        day_end = day_start + timedelta(days=1)
+        day_start_utc = day_start.astimezone(pytz.UTC).replace(tzinfo=None)
+        day_end_utc = day_end.astimezone(pytz.UTC).replace(tzinfo=None)
+        day_revenue, day_orders = revenue_summary(
+            day_start_utc,
+            day_end_utc,
+        )
+        trend.append({
+            "date": day_start.date().isoformat(),
+            "revenue": day_revenue,
+            "orders": day_orders,
+        })
+
+    return {
+        "total_revenue": total_revenue,
+        "today_revenue": today_revenue,
+        "week_revenue": week_revenue,
+        "month_revenue": month_revenue,
+        "average_order_value": (
+            round(total_revenue / total_orders, 2)
+            if total_orders
+            else 0
+        ),
+        "trend": trend,
     }
 
 
