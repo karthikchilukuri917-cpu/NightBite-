@@ -459,10 +459,11 @@ export default function PublicDeals() {
         }
         @media (max-width: 640px) {
           .nb-cart-dock {
-            width: calc(100% - 20px) !important;
+            width: calc(100% - 24px) !important;
+            min-height: 58px !important;
             bottom: 10px !important;
-            padding: 10px 12px !important;
-            gap: 10px !important;
+            padding: 8px 10px !important;
+            gap: 8px !important;
           }
           .nb-cart-thumbnails img,
           .nb-cart-thumbnails .nb-thumb-fallback {
@@ -715,24 +716,25 @@ const secondaryButton = {
   border: "1px solid rgba(198,164,90,0.3)",
 };
 
-/* Floating horizontal cart dock */
+/* Compact floating horizontal cart dock */
 const cartDock = {
   position: "fixed",
   left: "50%",
-  bottom: 22,
+  bottom: 18,
   transform: "translateX(-50%)",
   zIndex: 1000,
-  width: "min(1120px, calc(100% - 48px))",
-  minHeight: 88,
+  width: "min(540px, calc(100% - 32px))",
+  minHeight: 68,
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
-  gap: 22,
-  padding: "13px 22px",
+  gap: 12,
+  padding: "9px 13px",
   borderRadius: 999,
   background: "rgba(12, 12, 11, 0.97)",
   border: "1.5px solid #c6a45a",
-  boxShadow: "0 8px 34px rgba(0,0,0,0.55), 0 0 20px rgba(198,164,90,0.12)",
+  boxShadow:
+    "0 8px 34px rgba(0,0,0,0.55), 0 0 20px rgba(198,164,90,0.12)",
   backdropFilter: "blur(14px)",
   boxSizing: "border-box",
 };
@@ -743,8 +745,8 @@ const thumbnailStack = {
   paddingLeft: 3,
 };
 const thumbnailWrap = {
-  width: 52,
-  height: 52,
+  width: 40,
+  height: 40,
   borderRadius: "50%",
   overflow: "hidden",
   border: "2px solid #d8bb77",
@@ -759,8 +761,8 @@ const thumbnailImage = {
   display: "block",
 };
 const thumbnailFallback = {
-  width: 52,
-  height: 52,
+  width: 40,
+  height: 40,
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
