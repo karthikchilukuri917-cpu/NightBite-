@@ -1733,6 +1733,29 @@ export default function RestaurantDashboard() {
                 <h2 style={{ margin: 0, color: "#d6b56d" }}>
                   Order #{selectedOrder.id}
                 </h2>
+                <div style={{
+                  display: "flex",
+                  gap: "8px",
+                  marginTop: "10px",
+                }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(String(selectedOrder.id));
+                    }}
+                    style={detailActionButtonStyle}
+                  >
+                    Copy Order ID
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    style={detailActionButtonStyle}
+                  >
+                    Print Order
+                  </button>
+                </div>
                 <p style={{ color: "#888", fontSize: "12px" }}>
                   {selectedOrder.created_at
                     ? new Date(selectedOrder.created_at).toLocaleString("en-IN")
@@ -1756,15 +1779,86 @@ export default function RestaurantDashboard() {
               </button>
             </div>
 
-            {/* STATUS */}
+            {/* ORDER STATUS TIMELINE */}
             <div style={detailSectionStyle}>
-              <h3 style={detailHeadingStyle}>Order Status</h3>
-              <span style={{
-                color: "#d6b56d",
-                fontWeight: 700,
-              }}>
-                {formatOrderStatus(selectedOrder.status)}
-              </span>
+              <h3 style={detailHeadingStyle}>Order Journey</h3>
+
+              {selectedOrder.status === "CANCELLED" ? (
+                <div style={{
+                  padding: "14px",
+                  background: "#351919",
+                  borderRadius: "8px",
+                  color: "#ff7777",
+                  fontWeight: 600,
+                }}>
+                  ✕ This order was cancelled.
+                </div>
+              ) : (
+                <>
+                  {[
+                    "PLACED",
+                    "ACCEPTED",
+                    "PREPARING",
+                    "OUT_FOR_DELIVERY",
+                    "DELIVERED",
+                  ].map((step, index) => {
+                    const statusOrder = {
+                      PLACED: 0,
+                      PAID: 0,
+                      ACCEPTED: 1,
+                      PREPARING: 2,
+                      OUT_FOR_DELIVERY: 3,
+                      DELIVERED: 4,
+                    };
+
+                    const currentStep =
+                      statusOrder[selectedOrder.status] ?? -1;
+
+                    const completed = index <= currentStep;
+                    const current = index === currentStep;
+
+                    return (
+                      <div
+                        key={step}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "14px",
+                          padding: "10px 0",
+                        }}
+                      >
+                        <div style={{
+                          width: "25px",
+                          height: "25px",
+                          minWidth: "25px",
+                          borderRadius: "50%",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          background: completed ? "#c6a15b" : "#333",
+                          color: completed ? "#111" : "#888",
+                          fontWeight: 700,
+                          fontSize: "12px",
+                        }}>
+                          {completed ? "✓" : index + 1}
+                        </div>
+
+                        <span style={{
+                          color: current
+                            ? "#d6b56d"
+                            : completed
+                              ? "#eee"
+                              : "#777",
+                          fontWeight: current ? 700 : 400,
+                        }}>
+                          {formatOrderStatus(step)}
+                          {current ? " (Current)" : ""}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
             </div>
 
             {/* CUSTOMER */}
@@ -2951,4 +3045,14 @@ const detailHeadingStyle = {
   fontSize: "14px",
   marginTop: 0,
   marginBottom: "12px",
+};
+
+const detailActionButtonStyle = {
+  background: "transparent",
+  border: "1px solid #c6a15b",
+  borderRadius: "6px",
+  color: "#c6a15b",
+  padding: "7px 10px",
+  cursor: "pointer",
+  fontSize: "11px",
 };
