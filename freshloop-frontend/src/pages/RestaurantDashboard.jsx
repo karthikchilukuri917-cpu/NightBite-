@@ -35,7 +35,18 @@ export default function RestaurantDashboard() {
   const showOrderHistory = activeTab === "orders";
   const showSurplusInventory = activeTab === "surplus";
   const [surplusInventoryRefreshKey, setSurplusInventoryRefreshKey] = useState(0);
-  const [notificationUnreadCount, setNotificationUnreadCount] = useState(0);
+  const [, setNotificationUnreadCount] = useState(0);
+  const handleUnreadCountChange = useCallback((count) => {
+    const nextCount = Number(count) || 0;
+
+    setNotificationUnreadCount(nextCount);
+
+    window.dispatchEvent(
+      new CustomEvent("nightbite:restaurant-unread-count", {
+        detail: { count: nextCount },
+      })
+    );
+  }, []);
   const [historyOrders, setHistoryOrders] = useState([]);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -555,9 +566,7 @@ export default function RestaurantDashboard() {
         }
 
         const data = await response.json();
-        setNotificationUnreadCount(
-          Number(data.unread_count) || 0
-        );
+        handleUnreadCountChange(data.unread_count);
       } catch (err) {
         console.error("Notification count error:", err);
       }
@@ -571,7 +580,7 @@ export default function RestaurantDashboard() {
     );
 
     return () => clearInterval(interval);
-  }, [token, handleUnauthorized]);
+  }, [token, handleUnauthorized, handleUnreadCountChange]);
 
   // Automatically refresh dashboard data every 10 seconds.
   useEffect(() => {
@@ -1193,51 +1202,6 @@ export default function RestaurantDashboard() {
             </h1>
           </div>
 
-          <div style={styles.topbarRight}>
-            <button
-              type="button"
-              style={{
-                ...styles.notificationButton,
-                position: "relative",
-              }}
-              onClick={() => setActiveTab("notifications")}
-              aria-label={
-                notificationUnreadCount > 0
-                  ? `Notifications, ${notificationUnreadCount} unread`
-                  : "Notifications"
-              }
-            >
-              ◌
-              {notificationUnreadCount > 0 && (
-                <span style={styles.notificationBadge}>
-                  {notificationUnreadCount > 99 ? "99+" : notificationUnreadCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              style={styles.profileButton}
-              onClick={() => setActiveTab("profile")}
-              aria-label="Open restaurant profile"
-            >
-              <div style={styles.profileAvatar}>
-                {restaurantName.charAt(0).toUpperCase()}
-              </div>
-
-              <div style={styles.profileInfo}>
-                <span style={styles.profileName}>
-                  {restaurantName}
-                </span>
-
-                <span style={styles.profileRole}>
-                  Restaurant Profile
-                </span>
-              </div>
-
-              <span style={styles.profileChevron}>›</span>
-            </button>
-          </div>
         </header>
 
         {showOrderHistory && (
@@ -1567,7 +1531,7 @@ export default function RestaurantDashboard() {
           <NotificationsPanel
             token={token}
             onUnauthorized={handleUnauthorized}
-            onUnreadCountChange={setNotificationUnreadCount}
+            onUnreadCountChange={handleUnreadCountChange}
           />
         )}
 
@@ -1604,11 +1568,22 @@ export default function RestaurantDashboard() {
 
               <button
                 type="button"
-                style={styles.secondaryButton}
-                onClick={loadRevenueAnalytics}
+                className="nb-analytics-refresh"
+                onClick={async () => {
+                  if (analyticsLoading) return;
+
+                  await Promise.all([
+                    loadDashboard(true),
+                    loadRevenueAnalytics(),
+                  ]);
+                }}
                 disabled={analyticsLoading}
+                aria-label="Refresh dashboard and revenue analytics"
               >
-                Refresh
+                <span className={analyticsLoading ? "nb-refresh-icon nb-spinning" : "nb-refresh-icon"}>
+                  ↻
+                </span>
+                <span>{analyticsLoading ? "Refreshing..." : "Refresh"}</span>
               </button>
             </div>
 
@@ -2944,88 +2919,6 @@ const styles = {
     color: "#E5E5E5",
     fontSize: "22px",
     fontWeight: "500",
-  },
-
-  topbarRight: {
-    display: "flex",
-    alignItems: "center",
-    gap: "16px",
-  },
-
-  notificationButton: {
-    width: "34px",
-    height: "34px",
-    borderRadius: "50%",
-    border: "1px solid #292929",
-    background: "#111111",
-    color: "#9A9A9A",
-    fontSize: "18px",
-    cursor: "pointer",
-  },
-
-  notificationBadge: {
-    position: "absolute",
-    top: "-5px",
-    right: "-6px",
-    minWidth: "15px",
-    height: "15px",
-    padding: "0 3px",
-    borderRadius: "10px",
-    background: "#c64646",
-    color: "#fff",
-    fontSize: "8px",
-    lineHeight: "15px",
-    textAlign: "center",
-  },
-
-  profileButton: {
-    display: "flex",
-    alignItems: "center",
-    gap: "9px",
-    padding: "5px 10px",
-    border: "1px solid transparent",
-    borderRadius: "9px",
-    background: "transparent",
-    cursor: "pointer",
-    textAlign: "left",
-    transition: "all 0.2s ease",
-  },
-
-  profileChevron: {
-    color: "#C9A96E",
-    fontSize: "18px",
-    marginLeft: "4px",
-  },
-
-  profileAvatar: {
-    width: "34px",
-    height: "34px",
-    borderRadius: "50%",
-    background: "#191713",
-    border: "1px solid #403523",
-    color: "#C9A96E",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    fontSize: "13px",
-    fontWeight: "600",
-  },
-
-  profileInfo: {
-    display: "flex",
-    flexDirection: "column",
-  },
-
-  profileName: {
-    color: "#BDBDBD",
-    fontSize: "10px",
-    fontWeight: "500",
-  },
-
-  profileRole: {
-    marginTop: "2px",
-    color: "#5E5E5E",
-    fontSize: "8px",
   },
 
   /* ERROR */

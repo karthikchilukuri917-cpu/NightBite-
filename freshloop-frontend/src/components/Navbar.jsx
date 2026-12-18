@@ -169,6 +169,7 @@ export default function Navbar() {
   const [searchLoading, setSearchLoading] = useState(false);
 
   const [profileOpen, setProfileOpen] = useState(false);
+  const [restaurantUnreadCount, setRestaurantUnreadCount] = useState(0);
   const [activeTab, setActiveTab] = useState("profile");
   const [focusedField, setFocusedField] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -272,6 +273,26 @@ export default function Navbar() {
     restaurantUser?.restaurant_name ||
     localStorage.getItem("restaurant_name") ||
     "Restaurant";
+
+  useEffect(() => {
+    const handleUnreadCount = (event) => {
+      setRestaurantUnreadCount(
+        Number(event.detail?.count) || 0
+      );
+    };
+
+    window.addEventListener(
+      "nightbite:restaurant-unread-count",
+      handleUnreadCount
+    );
+
+    return () => {
+      window.removeEventListener(
+        "nightbite:restaurant-unread-count",
+        handleUnreadCount
+      );
+    };
+  }, []);
 
   useEffect(() => {
     const syncUser = () => setUser(readUser());
@@ -707,7 +728,11 @@ export default function Navbar() {
             <>
               <button
                 type="button"
-                aria-label="Restaurant notifications"
+                aria-label={
+                  restaurantUnreadCount > 0
+                    ? `Restaurant notifications, ${restaurantUnreadCount} unread`
+                    : "Restaurant notifications"
+                }
                 title="Notifications"
                 onClick={() =>
                   window.dispatchEvent(
@@ -727,6 +752,31 @@ export default function Navbar() {
                 }}
               >
                 <span style={{ fontSize: 19 }}>♧</span>
+                {restaurantUnreadCount > 0 && (
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: -5,
+                      right: -5,
+                      minWidth: 17,
+                      height: 17,
+                      padding: "0 4px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      borderRadius: 999,
+                      background: "#d94b4b",
+                      color: "#fff",
+                      border: "2px solid #080808",
+                      fontSize: 10,
+                      fontWeight: 800,
+                      lineHeight: 1,
+                      boxSizing: "border-box",
+                    }}
+                  >
+                    {restaurantUnreadCount > 99 ? "99+" : restaurantUnreadCount}
+                  </span>
+                )}
               </button>
 
               <button

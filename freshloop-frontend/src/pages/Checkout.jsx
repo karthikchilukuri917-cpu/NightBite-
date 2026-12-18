@@ -144,7 +144,7 @@ export default function Checkout() {
       JSON.stringify(cart)
     );
 
-    navigate("/payment");
+    navigate("/payment", { replace: true });
   };
 
   if (loading) {

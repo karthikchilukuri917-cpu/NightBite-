@@ -197,6 +197,18 @@ function OrderCard({ order, onTrack, onOrderAgain, reordering }) {
 
 export default function CustomerDashboard() {
   const navigate = useNavigate();
+  const handleSessionExpired = useCallback(() => {
+    if (authExpiredRef.current) return;
+
+    authExpiredRef.current = true;
+
+    clearCustomerSession();
+
+    setProfileError("Your session has expired. Please sign in again.");
+    setOrdersError("Your session has expired. Please sign in again.");
+
+    navigate("/login", { replace: true });
+  }, [navigate]);
   const [section, setSection] = useState("overview");
   const [profile, setProfile] = useState(null);
   const [profileForm, setProfileForm] = useState({ ...EMPTY_PROFILE });
@@ -205,6 +217,7 @@ export default function CustomerDashboard() {
   const [orderFilter, setOrderFilter] = useState("ALL");
   const [orderSort, setOrderSort] = useState("NEWEST");
   const previousOrderStatuses = useRef({});
+  const authExpiredRef = useRef(false);
   const [orderStatusNotice, setOrderStatusNotice] = useState("");
   const [profileLoading, setProfileLoading] = useState(true);
   const [ordersLoading, setOrdersLoading] = useState(true);
@@ -236,6 +249,12 @@ export default function CustomerDashboard() {
           Authorization: `Bearer ${token}`,
         },
       });
+
+      if (response.status === 401) {
+        handleSessionExpired();
+        return;
+      }
+
       const data = await readResponse(response);
 
       if (!response.ok) {
@@ -254,7 +273,7 @@ export default function CustomerDashboard() {
     } finally {
       setProfileLoading(false);
     }
-  }, [navigate]);
+  }, [navigate, handleSessionExpired]);
 
   const loadOrders = useCallback(async (silent = false) => {
     const token = getToken();
@@ -275,6 +294,12 @@ export default function CustomerDashboard() {
           Authorization: `Bearer ${token}`,
         },
       });
+
+      if (response.status === 401) {
+        handleSessionExpired();
+        return;
+      }
+
       const data = await readResponse(response);
 
       if (!response.ok) {
@@ -319,7 +344,7 @@ export default function CustomerDashboard() {
         setOrdersLoading(false);
       }
     }
-  }, [navigate]);
+  }, [navigate, handleSessionExpired]);
 
   useEffect(() => {
     if (!getToken()) {
@@ -333,7 +358,10 @@ export default function CustomerDashboard() {
 
   useEffect(() => {
     const refreshInterval = setInterval(() => {
-      if (document.visibilityState === "visible") {
+      if (
+        !authExpiredRef.current &&
+        document.visibilityState === "visible"
+      ) {
         loadOrders(true);
       }
     }, 5000);

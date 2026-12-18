@@ -166,7 +166,7 @@ function PaymentPage() {
 
       localStorage.removeItem("cart");
 
-      navigate("/tracking");
+      navigate("/tracking", { replace: true });
     } catch (err) {
       console.error(
         "COD order error:",
@@ -364,7 +364,7 @@ function PaymentPage() {
           "cart"
         );
 
-        navigate("/tracking");
+        navigate("/tracking", { replace: true });
       } catch (err) {
         console.error(
           "Test payment error:",
@@ -441,7 +441,7 @@ function PaymentPage() {
 
             localStorage.removeItem("cart");
 
-            navigate("/tracking");
+            navigate("/tracking", { replace: true });
           } catch (err) {
             console.error("Payment verification error:", err);
 
