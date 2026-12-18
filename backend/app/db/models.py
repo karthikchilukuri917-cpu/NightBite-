@@ -281,6 +281,12 @@ class Surplus(Base):
         default=0,
     )
 
+    is_paused = Column(
+        Boolean,
+        default=False,
+        nullable=False,
+    )
+
     expires_in_minutes = Column(
         Integer,
         nullable=False,

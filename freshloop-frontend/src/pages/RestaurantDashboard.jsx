@@ -175,9 +175,23 @@ export default function RestaurantDashboard() {
 
         setUser(updatedUser);
         localStorage.setItem(
-          "user",
+          "restaurant_user",
           JSON.stringify(updatedUser)
         );
+        const legacyUser = localStorage.getItem("user");
+        if (legacyUser) {
+          try {
+            const parsed = JSON.parse(legacyUser);
+            if (
+              parsed?.role === "restaurant" ||
+              parsed?.restaurant_name
+            ) {
+              localStorage.removeItem("user");
+            }
+          } catch {
+            localStorage.removeItem("user");
+          }
+        }
         localStorage.setItem(
           "restaurant_name",
           data.restaurant.name
@@ -600,9 +614,10 @@ export default function RestaurantDashboard() {
   ------------------------------------------------------- */
 
   const formatCurrency = (value) => {
-    const number = Number(value || 0);
+    const number = Number(value);
+    const safeNumber = Number.isFinite(number) ? number : 0;
 
-    return `₹${number.toLocaleString("en-IN", {
+    return `₹${safeNumber.toLocaleString("en-IN", {
       minimumFractionDigits: 0,
       maximumFractionDigits: 2,
     })}`;
@@ -1270,7 +1285,7 @@ export default function RestaurantDashboard() {
                   gap: "14px",
                 }}>
                   {[
-                    ["Total Revenue", revenueAnalytics.total_revenue],
+                    ["Total Collections (Gross)", revenueAnalytics.total_revenue],
                     ["Today's Revenue", revenueAnalytics.today_revenue],
                     ["Last 7 Days", revenueAnalytics.week_revenue],
                     ["This Month", revenueAnalytics.month_revenue],
@@ -1299,11 +1314,11 @@ export default function RestaurantDashboard() {
                         fontSize: "23px",
                       }}>
                         {label === "Successful Orders"
-                          ? Number(value || 0).toLocaleString("en-IN")
-                          : `₹${Number(value || 0).toLocaleString("en-IN", {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}`}
+                          ? (Number.isFinite(Number(value))
+                            ? Number(value)
+                            : 0
+                          ).toLocaleString("en-IN")
+                          : formatCurrency(value)}
                       </strong>
                     </div>
                   ))}
@@ -1544,11 +1559,13 @@ export default function RestaurantDashboard() {
               <button
                 type="button"
                 style={styles.textButton}
-                onClick={() =>
-                  alert(
-                    "Orders will be connected in the next phase."
-                  )
-                }
+                onClick={() => {
+                  setShowOrderHistory(true);
+                  setHistorySearch("");
+                  setHistoryStatus("ALL");
+                  setHistorySkip(0);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
               >
                 View All
               </button>

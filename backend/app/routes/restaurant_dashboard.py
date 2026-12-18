@@ -74,6 +74,7 @@ def serialize_deal(deal: Surplus, now_utc: datetime) -> dict | None:
         "discount_percentage": float(deal.discount_percentage or 0),
         "discount_price": float(deal.discount_price or 0),
         "quantity_available": deal.quantity_available,
+        "is_paused": deal.is_paused,
         "expires_in_minutes": deal.expires_in_minutes,
         "expires_at": expires_at.isoformat() + "Z",
         "remaining_seconds": remaining_seconds,
@@ -227,7 +228,10 @@ def restaurant_dashboard(
             "serving_model": restaurant.serving_model,
         },
         "stats": {
-            "active_deals": len(deals),
+            "active_deals": sum(
+                not deal["is_paused"]
+                for deal in deals
+            ),
             "today_orders": len(today_orders),
             "pending_orders": len(pending_orders),
             "today_earnings": today_earnings,

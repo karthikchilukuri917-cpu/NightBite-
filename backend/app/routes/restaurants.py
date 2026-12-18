@@ -178,6 +178,7 @@ def get_restaurant_surplus(
         db.query(Surplus)
         .filter(
             Surplus.restaurant_id == restaurant_id,
+            Surplus.is_paused.is_(False),
             Surplus.quantity_available > 0,
             Surplus.expires_in_minutes > 0,
         )

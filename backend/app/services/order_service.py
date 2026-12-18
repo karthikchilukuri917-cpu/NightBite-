@@ -67,6 +67,9 @@ def create_orders(
             if surplus is None:
                 raise ValueError(f"Surplus item {surplus_id} not found")
 
+            if surplus.is_paused:
+                raise ValueError(f"{surplus.item} is paused and unavailable")
+
             if surplus.listed_at is None or surplus.expires_at is None:
                 raise ValueError(
                     f"{surplus.item} is missing listing or expiry timestamps"

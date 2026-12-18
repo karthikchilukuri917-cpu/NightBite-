@@ -77,6 +77,9 @@ def calculate_checkout(
         if surplus is None:
             raise ValueError(f"Surplus item {surplus_id} not found")
 
+        if surplus.is_paused:
+            raise ValueError(f"{surplus.item} is paused and unavailable")
+
         if surplus.listed_at is None:
             raise ValueError(f"{surplus.item} has no listed time")
 
