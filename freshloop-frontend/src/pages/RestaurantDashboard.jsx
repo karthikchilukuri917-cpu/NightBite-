@@ -506,6 +506,32 @@ export default function RestaurantDashboard() {
   }, []);
 
   useEffect(() => {
+    const handleRestaurantTab = (event) => {
+      const tab = event.detail?.tab;
+
+      if (tab === "notifications" || tab === "profile") {
+        setActiveTab(tab);
+        window.scrollTo({
+          top: 0,
+          behavior: "smooth",
+        });
+      }
+    };
+
+    window.addEventListener(
+      "nightbite:open-restaurant-tab",
+      handleRestaurantTab
+    );
+
+    return () => {
+      window.removeEventListener(
+        "nightbite:open-restaurant-tab",
+        handleRestaurantTab
+      );
+    };
+  }, []);
+
+  useEffect(() => {
     if (!token) return undefined;
 
     const loadUnreadNotificationCount = async () => {

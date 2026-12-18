@@ -4,6 +4,7 @@ import AddressManager from "./AddressManager";
 import {
   getCustomerToken,
   getCustomerUser,
+  getRestaurantUser,
 } from "../utils/session";
 
 const API_URL = (
@@ -193,6 +194,14 @@ export default function Navbar() {
   const isLandingPage = location.pathname === "/";
   const isCustomerDeals = location.pathname === "/restaurants";
   const isCustomer = user?.role === "customer";
+  const isRestaurantDashboard =
+    location.pathname === "/restaurant/dashboard";
+  const restaurantUser = getRestaurantUser();
+  const restaurantName =
+    restaurantUser?.name ||
+    restaurantUser?.restaurant_name ||
+    localStorage.getItem("restaurant_name") ||
+    "Restaurant";
 
   useEffect(() => {
     const syncUser = () => setUser(readUser());
@@ -617,7 +626,58 @@ export default function Navbar() {
         )}
 
         <div style={styles.right}>
-          {isLandingPage ? (
+          {isRestaurantDashboard ? (
+            <>
+              <button
+                type="button"
+                aria-label="Restaurant notifications"
+                title="Notifications"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent("nightbite:open-restaurant-tab", {
+                      detail: { tab: "notifications" },
+                    })
+                  )
+                }
+                style={{
+                  ...styles.profileButton,
+                  position: "relative",
+                  width: 42,
+                  height: 42,
+                  padding: 0,
+                  justifyContent: "center",
+                  borderRadius: "50%",
+                }}
+              >
+                <span style={{ fontSize: 19 }}>♧</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent("nightbite:open-restaurant-tab", {
+                      detail: { tab: "profile" },
+                    })
+                  )
+                }
+                style={styles.profileButton}
+                title="Restaurant Profile"
+              >
+                <span style={styles.avatar}>
+                  {restaurantName.charAt(0).toUpperCase()}
+                </span>
+
+                <span style={styles.profileTriggerName}>
+                  {restaurantName}
+                </span>
+
+                <span style={{ color: GOLD, display: "flex" }}>
+                  <Icons.ChevronDown />
+                </span>
+              </button>
+            </>
+          ) : isLandingPage ? (
             <>
               <button
                 type="button"
