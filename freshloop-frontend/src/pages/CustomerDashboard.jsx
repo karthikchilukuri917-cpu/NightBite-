@@ -816,10 +816,28 @@ export default function CustomerDashboard() {
 
           {notice && <div className="cd-alert cd-alert-success">{notice}</div>}
           {orderStatusNotice && (
-            <div className="cd-alert cd-alert-success cd-order-status-notice" role="status">
-              <span>{orderStatusNotice}</span>
+            <div className="nb-order-toast" role="status" aria-live="polite">
+              <div className="nb-order-toast-icon">
+                ✓
+              </div>
+
+              <div className="nb-order-toast-content">
+                <div className="nb-order-toast-heading">
+                  ORDER UPDATE
+                  <span>JUST NOW</span>
+                </div>
+
+                <strong>{orderStatusNotice}</strong>
+
+                <p>
+                  Your order status has been updated. Track your order
+                  for the latest progress.
+                </p>
+              </div>
+
               <button
                 type="button"
+                className="nb-order-toast-close"
                 onClick={() => setOrderStatusNotice("")}
                 aria-label="Dismiss notification"
               >
@@ -1826,22 +1844,131 @@ export default function CustomerDashboard() {
         }
         .cd-alert-error { border-color: rgba(211,139,128,.35); color: #edaaa0; background: rgba(211,139,128,.08); }
         .cd-alert-success { border-color: rgba(105,180,118,.35); color: #b7d5a9; background: rgba(105,180,118,.08); }
-        .cd-order-status-notice {
+        .nb-order-toast {
+          position: relative;
           display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          border-color: rgba(198,164,90,.4);
-          background: rgba(198,164,90,.12);
-          color: #e6ca82;
+          align-items: flex-start;
+          gap: 16px;
+          width: min(100%, 620px);
+          box-sizing: border-box;
+          margin: 18px auto;
+          padding: 19px 48px 19px 20px;
+          border: 1px solid rgba(218, 187, 119, 0.48);
+          border-radius: 15px;
+          background:
+            radial-gradient(
+              circle at 0% 50%,
+              rgba(216, 187, 119, 0.13),
+              transparent 55%
+            ),
+            linear-gradient(135deg, #191713, #0d0d0d);
+          box-shadow:
+            0 12px 35px rgba(0, 0, 0, 0.4),
+            0 0 22px rgba(216, 187, 119, 0.07);
+          animation: nbToastEnter 0.35s ease-out;
         }
 
-        .cd-order-status-notice button {
-          border: none;
-          background: transparent;
-          color: #e6ca82;
-          font-size: 22px;
+        .nb-order-toast-icon {
+          display: grid;
+          place-items: center;
+          flex: 0 0 40px;
+          width: 40px;
+          height: 40px;
+          border: 1px solid rgba(216, 187, 119, 0.5);
+          border-radius: 50%;
+          background: rgba(216, 187, 119, 0.12);
+          color: #e5c779;
+          font-size: 19px;
+          font-weight: 800;
+        }
+
+        .nb-order-toast-content {
+          flex: 1;
+          min-width: 0;
+        }
+
+        .nb-order-toast-heading {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          margin-bottom: 8px;
+          color: #d8bb77;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 1.8px;
+        }
+
+        .nb-order-toast-heading span {
+          padding: 3px 7px;
+          border-radius: 20px;
+          background: rgba(216, 187, 119, 0.12);
+          color: #d8bb77;
+          font-size: 9px;
+          letter-spacing: 0.7px;
+        }
+
+        .nb-order-toast-content strong {
+          display: block;
+          color: #f4f0e5;
+          font-size: 15px;
+          line-height: 1.5;
+        }
+
+        .nb-order-toast-content p {
+          margin: 5px 0 0;
+          color: #99958a;
+          font-size: 12px;
+          line-height: 1.5;
+        }
+
+        .nb-order-toast-close {
+          position: absolute;
+          top: 12px;
+          right: 13px;
+          width: 29px;
+          height: 29px;
+          border: 1px solid rgba(255,255,255,0.08);
+          border-radius: 8px;
+          background: rgba(255,255,255,0.04);
+          color: #aaa69b;
+          font-size: 19px;
           cursor: pointer;
+          transition: 0.2s ease;
+        }
+
+        .nb-order-toast-close:hover {
+          border-color: rgba(216,187,119,0.4);
+          background: rgba(216,187,119,0.12);
+          color: #e5c779;
+        }
+
+        @keyframes nbToastEnter {
+          from {
+            opacity: 0;
+            transform: translateY(-12px);
+          }
+
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        @media (max-width: 600px) {
+          .nb-order-toast {
+            gap: 11px;
+            padding: 15px 42px 15px 13px;
+          }
+
+          .nb-order-toast-icon {
+            flex-basis: 34px;
+            width: 34px;
+            height: 34px;
+          }
+
+          .nb-order-toast-content strong {
+            font-size: 13px;
+          }
         }
 
         .cd-profile-grid {
