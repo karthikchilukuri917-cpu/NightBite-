@@ -476,6 +476,42 @@ export default function TrackingPage() {
           </div>
         </div>
 
+        {/* DELIVERY ADDRESS */}
+
+        <div style={deliveryAddressCard}>
+          <h2>Delivery Address</h2>
+
+          {currentOrder.delivery_address ? (
+            <>
+              <p style={addressRecipient}>
+                {currentOrder.delivery_recipient_name}
+              </p>
+
+              <p style={addressDetails}>
+                {currentOrder.delivery_address}
+              </p>
+
+              <div style={addressContact}>
+                <span>Mobile</span>
+                <strong>
+                  {currentOrder.delivery_mobile}
+                </strong>
+              </div>
+
+              <div style={addressContact}>
+                <span>PIN Code</span>
+                <strong>
+                  {currentOrder.delivery_postal_code}
+                </strong>
+              </div>
+            </>
+          ) : (
+            <p style={emptySubText}>
+              Delivery address information is unavailable.
+            </p>
+          )}
+        </div>
+
         {/* VIEW ORDERS */}
 
         <button
@@ -665,6 +701,37 @@ const summary = {
   padding: 20,
   borderRadius: 14,
   marginTop: 10,
+};
+
+const deliveryAddressCard = {
+  background: "#121212",
+  padding: 20,
+  borderRadius: 14,
+  marginTop: 18,
+  border: "1px solid rgba(198,164,90,0.2)",
+};
+
+const addressRecipient = {
+  color: "#f5f1e8",
+  fontWeight: "bold",
+  fontSize: 15,
+  marginBottom: 8,
+};
+
+const addressDetails = {
+  color: "#aaa",
+  fontSize: 13,
+  lineHeight: 1.7,
+  overflowWrap: "anywhere",
+};
+
+const addressContact = {
+  display: "flex",
+  justifyContent: "space-between",
+  gap: 12,
+  marginTop: 12,
+  fontSize: 13,
+  color: "#aaa",
 };
 
 const itemsList = {

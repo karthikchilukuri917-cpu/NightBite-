@@ -264,7 +264,7 @@ export default function Navbar() {
 
   const isLandingPage = location.pathname === "/";
   const isCustomerDeals = location.pathname === "/restaurants";
-  const isCustomer = user?.role === "customer";
+  const isCustomer = Boolean(getCustomerToken());
   const isRestaurantDashboard =
     location.pathname === "/restaurant/dashboard";
   const restaurantUser = getRestaurantUser();
@@ -295,12 +295,19 @@ export default function Navbar() {
   }, []);
 
   useEffect(() => {
-    const syncUser = () => setUser(readUser());
+    const syncUser = () => {
+      setUser(readUser());
+    };
 
+    syncUser();
     window.addEventListener("storage", syncUser);
+    window.addEventListener("focus", syncUser);
 
-    return () => window.removeEventListener("storage", syncUser);
-  }, []);
+    return () => {
+      window.removeEventListener("storage", syncUser);
+      window.removeEventListener("focus", syncUser);
+    };
+  }, [location.pathname]);
 
   useEffect(() => {
     setSearch("");
@@ -834,7 +841,7 @@ export default function Navbar() {
               </button>
             </>
           ) : (
-            user && (
+            isCustomer && (
               <div
                 ref={profileRef}
                 style={{ position: "relative" }}

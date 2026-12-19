@@ -1,12 +1,22 @@
 // Customer session
 export const getCustomerToken = () =>
-  localStorage.getItem("customer_token");
+  localStorage.getItem("customer_token") ||
+  localStorage.getItem("token");
 
 export const getCustomerUser = () => {
   try {
-    return JSON.parse(
-      localStorage.getItem("customer_user") || "null"
+    const user = JSON.parse(
+      localStorage.getItem("customer_user") ||
+      localStorage.getItem("user") ||
+      "null"
     );
+
+    if (!user) return null;
+
+    return {
+      ...user,
+      role: "customer",
+    };
   } catch {
     return null;
   }
@@ -15,11 +25,17 @@ export const getCustomerUser = () => {
 export const setCustomerSession = (token, user) => {
   localStorage.setItem("customer_token", token);
   localStorage.setItem("customer_user", JSON.stringify(user));
+
+  // Keep legacy session keys synchronized.
+  localStorage.setItem("token", token);
+  localStorage.setItem("user", JSON.stringify(user));
 };
 
 export const clearCustomerSession = () => {
   localStorage.removeItem("customer_token");
   localStorage.removeItem("customer_user");
+  localStorage.removeItem("token");
+  localStorage.removeItem("user");
 };
 
 

@@ -99,6 +99,10 @@ export default function PublicDeals() {
   const [marketClosed, setMarketClosed] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [pulseItem, setPulseItem] = useState(null);
+  const searchParams = new URLSearchParams(location.search);
+  const searchQuery = (searchParams.get("search") || "")
+    .trim()
+    .toLowerCase();
 
   const saveCart = (nextCart) => {
     setCart(nextCart);
@@ -271,10 +275,27 @@ export default function PublicDeals() {
     navigate("/checkout");
   };
 
+  const filteredItems = useMemo(() => {
+    if (!searchQuery) return items;
+
+    return items.filter((item) => {
+      const foodName = String(item.item || "").toLowerCase();
+      const restaurantName = String(
+        item.restaurant_name || ""
+      ).toLowerCase();
+
+      return (
+        foodName.includes(searchQuery) ||
+        restaurantName.includes(searchQuery)
+      );
+    });
+  }, [items, searchQuery]);
+
   const restaurants = useMemo(
     () =>
-      items.reduce((groups, item) => {
+      filteredItems.reduce((groups, item) => {
         const id = item.restaurant_id ?? "restaurant";
+
         if (!groups[id]) {
           groups[id] = {
             id,
@@ -285,7 +306,7 @@ export default function PublicDeals() {
         groups[id].items.push(item);
         return groups;
       }, {}),
-    [items]
+    [filteredItems]
   );
 
   if (loading) {
@@ -311,7 +332,7 @@ export default function PublicDeals() {
     );
   }
 
-  if (marketClosed || items.length === 0) {
+  if (marketClosed || filteredItems.length === 0) {
     return (
       <div style={page}>
         <div style={messageCard}>
