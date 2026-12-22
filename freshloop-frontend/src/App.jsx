@@ -1,11 +1,18 @@
 import {
+  useEffect,
+  useState,
+} from "react";
+
+import {
   BrowserRouter,
   Routes,
   Route,
+  Navigate,
   useLocation,
 } from "react-router-dom";
 
 import Navbar from "./components/Navbar";
+import { getCustomerToken } from "./utils/session";
 
 /* Public */
 import LandingPage from "./pages/LandingPage";
@@ -36,8 +43,68 @@ import RestaurantLogin from "./pages/RestaurantLogin";
 import RestaurantDashboard from "./pages/RestaurantDashboard";
 
 
+function ProtectedCustomerRoute({ children }) {
+  const [, setAuthCheck] = useState(0);
+
+  useEffect(() => {
+    const recheckAuthentication = () => {
+      setAuthCheck((current) => current + 1);
+    };
+
+    window.addEventListener("pageshow", recheckAuthentication);
+    window.addEventListener("popstate", recheckAuthentication);
+    window.addEventListener("storage", recheckAuthentication);
+
+    return () => {
+      window.removeEventListener("pageshow", recheckAuthentication);
+      window.removeEventListener("popstate", recheckAuthentication);
+      window.removeEventListener("storage", recheckAuthentication);
+    };
+  }, []);
+
+  const token = getCustomerToken();
+
+  if (!token) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return children;
+}
+
+
 function AppLayout() {
   const location = useLocation();
+
+  // Revalidate protected pages when the browser restores them from history.
+  useEffect(() => {
+    const protectedPaths = [
+      "/checkout",
+      "/payment",
+      "/tracking",
+      "/orders",
+      "/customer/dashboard",
+      "/profile",
+    ];
+
+    const handlePageShow = (event) => {
+      if (!event.persisted) return;
+
+      const currentPath = window.location.pathname;
+
+      if (
+        protectedPaths.includes(currentPath) &&
+        !getCustomerToken()
+      ) {
+        window.location.replace("/login");
+      }
+    };
+
+    window.addEventListener("pageshow", handlePageShow);
+
+    return () => {
+      window.removeEventListener("pageshow", handlePageShow);
+    };
+  }, []);
 
   const noGlobalUIPaths = [
     "/search",
@@ -106,26 +173,42 @@ function AppLayout() {
 
         <Route
           path="/checkout"
-          element={<Checkout />}
+          element={
+            <ProtectedCustomerRoute>
+              <Checkout />
+            </ProtectedCustomerRoute>
+          }
         />
          
         <Route path="/restaurant" element={<RestaurantPage />} />
 
         <Route
           path="/payment"
-          element={<PaymentPage />}
+          element={
+            <ProtectedCustomerRoute>
+              <PaymentPage />
+            </ProtectedCustomerRoute>
+          }
         />
 
         <Route
           path="/tracking"
-          element={<TrackingPage />}
+          element={
+            <ProtectedCustomerRoute>
+              <TrackingPage />
+            </ProtectedCustomerRoute>
+          }
         />
 
         <Route path="/about" element={<AboutPage />} />
 
         <Route
           path="/orders"
-          element={<MyOrders />}
+          element={
+            <ProtectedCustomerRoute>
+              <MyOrders />
+            </ProtectedCustomerRoute>
+          }
         />
 
         <Route
@@ -140,7 +223,11 @@ function AppLayout() {
 
         <Route
           path="/customer/dashboard"
-          element={<CustomerDashboard />}
+          element={
+            <ProtectedCustomerRoute>
+              <CustomerDashboard />
+            </ProtectedCustomerRoute>
+          }
         />
 
         <Route
@@ -155,7 +242,11 @@ function AppLayout() {
 
         <Route
           path="/profile"
-          element={<CustomerProfile />}
+          element={
+            <ProtectedCustomerRoute>
+              <CustomerProfile />
+            </ProtectedCustomerRoute>
+          }
         />
 
         {/* Restaurant */}

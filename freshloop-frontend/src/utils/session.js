@@ -1,7 +1,11 @@
-// Customer session
-export const getCustomerToken = () =>
-  localStorage.getItem("customer_token") ||
-  localStorage.getItem("token");
+// ================= CUSTOMER SESSION =================
+
+export const getCustomerToken = () => {
+  return (
+    localStorage.getItem("customer_token") ||
+    localStorage.getItem("token")
+  );
+};
 
 export const getCustomerUser = () => {
   try {
@@ -26,20 +30,30 @@ export const setCustomerSession = (token, user) => {
   localStorage.setItem("customer_token", token);
   localStorage.setItem("customer_user", JSON.stringify(user));
 
-  // Keep legacy session keys synchronized.
+  // Legacy compatibility
   localStorage.setItem("token", token);
   localStorage.setItem("user", JSON.stringify(user));
 };
 
 export const clearCustomerSession = () => {
-  localStorage.removeItem("customer_token");
-  localStorage.removeItem("customer_user");
-  localStorage.removeItem("token");
-  localStorage.removeItem("user");
+  [
+    "customer_token",
+    "customer_user",
+    "token",
+    "user",
+    "name",
+    "userType",
+    "latestOrder",
+    "order",
+    "cart",
+  ].forEach((key) => localStorage.removeItem(key));
+
+  sessionStorage.removeItem("nightbite_selected_address_id");
 };
 
 
-// Restaurant session
+// ================= RESTAURANT SESSION =================
+
 export const getRestaurantToken = () =>
   localStorage.getItem("restaurant_token");
 

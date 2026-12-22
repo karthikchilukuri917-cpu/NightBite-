@@ -5,6 +5,7 @@ import {
   getCustomerToken,
   getCustomerUser,
   getRestaurantUser,
+  clearCustomerSession,
 } from "../utils/session";
 
 const API_URL = (
@@ -296,16 +297,23 @@ export default function Navbar() {
 
   useEffect(() => {
     const syncUser = () => {
-      setUser(readUser());
+      const token = getCustomerToken();
+
+      setUser(token ? readUser() : null);
+      setProfileOpen(false);
     };
 
     syncUser();
     window.addEventListener("storage", syncUser);
     window.addEventListener("focus", syncUser);
+    window.addEventListener("pageshow", syncUser);
+    window.addEventListener("popstate", syncUser);
 
     return () => {
       window.removeEventListener("storage", syncUser);
       window.removeEventListener("focus", syncUser);
+      window.removeEventListener("pageshow", syncUser);
+      window.removeEventListener("popstate", syncUser);
     };
   }, [location.pathname]);
 
@@ -502,18 +510,12 @@ export default function Navbar() {
   };
 
   const logout = () => {
-    [
-      "token",
-      "user",
-      "name",
-      "userType",
-      "latestOrder",
-      "order",
-      "cart",
-    ].forEach((key) => localStorage.removeItem(key));
+    clearCustomerSession();
 
-    navigate("/");
-    window.location.reload();
+    setUser(null);
+    setProfileOpen(false);
+
+    window.location.replace("/");
   };
 
   const displayName = form.name || user?.name || "My Account";
@@ -580,7 +582,13 @@ export default function Navbar() {
         <button
           type="button"
           style={styles.logo}
-          onClick={() => navigate("/")}
+          onClick={() => {
+            if (isCustomer) {
+              navigate("/restaurants", { replace: true });
+            } else {
+              navigate("/", { replace: true });
+            }
+          }}
         >
           <span style={styles.logoBadge}>
             <Icons.Moon />
