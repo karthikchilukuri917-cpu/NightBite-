@@ -60,7 +60,6 @@ function getOrderStatus(order) {
 
 const ACTIVE_ORDER_STATUSES = [
   "PLACED",
-  "PENDING",
   "PAID",
   "ACCEPTED",
   "PREPARING",
