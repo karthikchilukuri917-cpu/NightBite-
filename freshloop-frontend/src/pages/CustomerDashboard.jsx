@@ -52,11 +52,23 @@ async function readResponse(response) {
 }
 
 function getOrderStatus(order) {
-  return String(order.status || "PLACED").toUpperCase();
+  return String(order.status || "PLACED")
+    .trim()
+    .toUpperCase()
+    .replaceAll(" ", "_");
 }
 
+const ACTIVE_ORDER_STATUSES = [
+  "PLACED",
+  "PENDING",
+  "PAID",
+  "ACCEPTED",
+  "PREPARING",
+  "OUT_FOR_DELIVERY",
+];
+
 function isActiveOrder(order) {
-  return !["DELIVERED", "CANCELLED"].includes(getOrderStatus(order));
+  return ACTIVE_ORDER_STATUSES.includes(getOrderStatus(order));
 }
 
 function formatStatus(status) {
