@@ -98,7 +98,7 @@ export default function PublicDeals() {
   const [error, setError] = useState("");
   const [marketClosed, setMarketClosed] = useState(false);
   const [now, setNow] = useState(Date.now());
-  const [pulseItem, setPulseItem] = useState(null);
+  const [cartNotice, setCartNotice] = useState("");
   const searchParams = new URLSearchParams(location.search);
   const searchQuery = (searchParams.get("search") || "")
     .trim()
@@ -194,6 +194,28 @@ export default function PublicDeals() {
   };
 
   const changeCartQuantity = (item, delta) => {
+    // Prevent mixing food from different restaurants in one cart.
+    if (delta > 0 && cart.length > 0) {
+      const isDifferentRestaurant = cart.some(
+        (entry) =>
+          String(entry.restaurant_id) !== String(item.restaurant_id)
+      );
+
+      if (isDifferentRestaurant) {
+        setCartNotice(
+          "Your cart already has items from another restaurant. Remove them to start this order."
+        );
+
+        window.clearTimeout(window.nbCartNoticeTimer);
+
+        window.nbCartNoticeTimer = window.setTimeout(() => {
+          setCartNotice("");
+        }, 4000);
+
+        return;
+      }
+    }
+
     if (isExpired(item.expires_at)) {
       alert("Sorry, this food item has expired.");
       return;
@@ -245,11 +267,6 @@ export default function PublicDeals() {
     }
 
     saveCart(nextCart);
-
-    if (delta > 0) {
-      setPulseItem(item.id);
-      window.setTimeout(() => setPulseItem(null), 550);
-    }
   };
 
   const totalQuantity = useMemo(
@@ -376,11 +393,47 @@ export default function PublicDeals() {
 
   return (
     <div style={page}>
-      <div style={marketHeader}>
-        <h1 style={heading}>NightBite Deals</h1>
-        <p style={subtitle}>
-          Discover freshly prepared surplus food at exclusive discounted prices.
-        </p>
+      <div className="nb-market-hero">
+        <div className="nb-market-copy">
+          <span className="nb-eyebrow">GOOD FOOD. SMARTER CHOICES.</span>
+
+          <h1>
+            Tonight's <span>best bites.</span>
+          </h1>
+
+          <p>
+            Discover freshly prepared surplus food from nearby restaurants,
+            available at prices worth coming back for.
+          </p>
+
+          <div className="nb-market-stats">
+            <div>
+              <strong>{restaurants.length}</strong>
+              <span>Restaurants</span>
+            </div>
+
+            <div>
+              <strong>{filteredItems.length}</strong>
+              <span>Available deals</span>
+            </div>
+
+            <div>
+              <strong>
+                ₹{Math.min(
+                  ...filteredItems.map((item) =>
+                    Number(item.discounted_price)
+                  )
+                ).toFixed(0)}
+              </strong>
+              <span>Deals starting at</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="nb-hero-decoration" aria-hidden="true">
+          <span>NB</span>
+          <small>LESS WASTE. MORE TASTE.</small>
+        </div>
       </div>
 
       {restaurants.map((restaurant) => (
@@ -389,24 +442,20 @@ export default function PublicDeals() {
           style={restaurantSection}
           data-restaurant-id={restaurant.id}
         >
-          <div className="nb-restaurant-header">
-            <div className="nb-restaurant-info">
-              <div className="nb-restaurant-title-row">
-                <h2>{restaurant.name}</h2>
+          <div className="nb-restaurant-heading">
+            <div className="nb-restaurant-identity">
+              <span className="nb-restaurant-label">AVAILABLE AT</span>
 
-                <span className="nb-verified-badge">
-                  ✓ VERIFIED
-                </span>
+              <h2>{restaurant.name}</h2>
+
+              <div className="nb-restaurant-meta">
+                <span>{restaurant.items.length} dishes</span>
+                <span className="nb-meta-separator">•</span>
+                <span>{restaurant.totalQuantity} portions available</span>
               </div>
-
-              <p>
-                {restaurant.items.length} food listings
-                <span> · </span>
-                {restaurant.totalQuantity} portions available
-              </p>
             </div>
 
-            <div className="nb-restaurant-price">
+            <div className="nb-deal-summary">
               <span>DEALS FROM</span>
               <strong>
                 ₹{restaurant.lowestPrice === Infinity
@@ -428,93 +477,98 @@ export default function PublicDeals() {
               const image = getImage(item.item);
 
               return (
-                <article key={item.id} style={card}>
-                  {image ? (
-                    <img
-                      src={image}
-                      alt={item.item}
-                      style={foodImage}
-                      onError={(event) => {
-                        event.currentTarget.style.display = "none";
-                        const fallback = event.currentTarget.nextElementSibling;
-                        if (fallback) fallback.style.display = "flex";
-                      }}
-                    />
-                  ) : null}
+                <article className="nb-food-card" key={item.id}>
+                  <div className="nb-food-visual">
+                    {image ? (
+                      <img
+                        src={image}
+                        alt={item.item}
+                        className="nb-food-image"
+                        onError={(event) => {
+                          event.currentTarget.style.display = "none";
+                          const fallback =
+                            event.currentTarget.nextElementSibling;
+                          if (fallback) fallback.style.display = "flex";
+                        }}
+                      />
+                    ) : null}
 
-                  <div
-                    style={{
-                      ...imageFallback,
-                      display: image ? "none" : "flex",
-                    }}
-                  >
-                    <span>🍽️</span>
-                    <small>Image coming soon</small>
-                  </div>
+                    <div
+                      className="nb-food-fallback"
+                      style={{ display: image ? "none" : "flex" }}
+                    >
+                      <span>✦</span>
+                      <small>Food image unavailable</small>
+                    </div>
 
-                  <h3 style={foodName}>{item.item}</h3>
-
-                  <div style={priceRow}>
-                    <span style={oldPrice}>
-                      ₹{Number.isFinite(originalPrice) ? originalPrice.toFixed(2) : "—"}
-                    </span>
-                    <strong style={discountedPriceStyle}>
-                      ₹{Number.isFinite(discountedPrice) ? discountedPrice.toFixed(2) : "—"}
-                    </strong>
-                    <span style={discountBadge}>
+                    <span className="nb-food-discount">
                       {Number.isFinite(discountPercentage)
                         ? `${Math.round(discountPercentage)}% OFF`
-                        : "DEAL"}
+                        : "SPECIAL DEAL"}
                     </span>
                   </div>
 
-                  <p style={stockText}>{available} portions available</p>
+                  <div className="nb-food-content">
+                    <div className="nb-food-title-row">
+                      <h3>{item.item}</h3>
+                      <span className="nb-food-availability">
+                        {available} LEFT
+                      </span>
+                    </div>
 
-                  <div
-                    style={{
-                      ...expiryText,
-                      color: expired ? "#ff7777" : "#e4b85c",
-                    }}
-                  >
-                    ⏳ {getRemainingTime(item.expires_at, now)}
-                  </div>
+                    <div className="nb-food-price-row">
+                      <strong>
+                        ₹{Number.isFinite(discountedPrice)
+                          ? discountedPrice.toFixed(2)
+                          : "—"}
+                      </strong>
 
-                  {unavailable ? (
-                    <button style={disabledButton} disabled>
-                      {expired ? "Expired" : "Out of Stock"}
-                    </button>
-                  ) : quantity === 0 ? (
-                    <button
-                      style={button}
-                      onClick={() => changeCartQuantity(item, 1)}
-                    >
-                      Add to Cart
-                    </button>
-                  ) : (
-                    <div style={quantityControl}>
-                      <button
-                        style={quantityButton}
-                        aria-label={`Remove one ${item.item}`}
-                        onClick={() => changeCartQuantity(item, -1)}
-                      >
-                        −
-                      </button>
-                      <strong style={quantityValue}>{quantity}</strong>
-                      <button
-                        style={quantityButton}
-                        aria-label={`Add one ${item.item}`}
-                        disabled={quantity >= available}
-                        onClick={() => changeCartQuantity(item, 1)}
-                      >
-                        +
-                      </button>
-                      {pulseItem === item.id && (
-                        <span key={pulseItem} className="nb-added-pulse">
-                          +1
-                        </span>
+                      <span>
+                        ₹{Number.isFinite(originalPrice)
+                          ? originalPrice.toFixed(2)
+                          : "—"}
+                      </span>
+                    </div>
+
+                    <div className="nb-food-expiry">
+                      <span>◷</span>
+                      {getRemainingTime(item.expires_at, now)}
+                    </div>
+
+                    <div className="nb-food-action">
+                      {unavailable ? (
+                        <button className="nb-food-disabled" disabled>
+                          {expired ? "Expired" : "Sold Out"}
+                        </button>
+                      ) : quantity === 0 ? (
+                        <button
+                          className="nb-food-add"
+                          onClick={() => changeCartQuantity(item, 1)}
+                        >
+                          Add to cart <span>+</span>
+                        </button>
+                      ) : (
+                        <div className="nb-food-quantity">
+                          <button
+                            aria-label={`Remove one ${item.item}`}
+                            onClick={() => changeCartQuantity(item, -1)}
+                          >
+                            −
+                          </button>
+
+                          <strong>{quantity}</strong>
+
+                          <button
+                            aria-label={`Add one ${item.item}`}
+                            disabled={quantity >= available}
+                            onClick={() => changeCartQuantity(item, 1)}
+                          >
+                            +
+                          </button>
+                        </div>
                       )}
                     </div>
-                  )}
+                  </div>
                 </article>
               );
             })}
@@ -531,112 +585,466 @@ export default function PublicDeals() {
         />
       )}
 
+      {cartNotice && (
+        <div className="nb-cart-notice" role="alert">
+          <span className="nb-notice-icon">!</span>
+          <span>{cartNotice}</span>
+          <button
+            type="button"
+            onClick={() => setCartNotice("")}
+            aria-label="Dismiss notification"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       <style>{`
-        .nb-restaurant-header {
+        .nb-market-hero {
+          position: relative;
+          min-height: 185px;
+          padding: 27px 34px;
+          margin-bottom: 32px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          overflow: hidden;
+          border: 1px solid rgba(216,187,119,.16);
+          border-radius: 15px;
+          background:
+            radial-gradient(ellipse at 85% 40%, rgba(181,145,72,.09), transparent 40%),
+            #121210;
+        }
+
+        .nb-market-copy {
+          max-width: 650px;
+          position: relative;
+          z-index: 1;
+        }
+
+        .nb-eyebrow {
+          color: #c8aa68;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 3px;
+        }
+
+        .nb-market-copy h1 {
+          margin: 10px 0 8px;
+          color: #f4f0e8;
+          font-size: clamp(29px, 3vw, 40px);
+          line-height: 1.15;
+          letter-spacing: -1.3px;
+        }
+
+        .nb-market-copy h1 span {
+          color: #d8bb77;
+        }
+
+        .nb-market-copy > p {
+          max-width: 470px;
+          color: #aaa69d;
+          font-size: 12px;
+          line-height: 1.65;
+        }
+
+        .nb-market-stats {
+          display: flex;
+          gap: 27px;
+          margin-top: 20px;
+        }
+
+        .nb-market-stats div {
+          display: flex;
+          flex-direction: column;
+          gap: 5px;
+        }
+
+        .nb-market-stats strong {
+          color: #e6d2a0;
+          font-size: 16px;
+        }
+
+        .nb-market-stats span {
+          color: #88847b;
+          font-size: 10px;
+        }
+
+        .nb-hero-decoration {
+          width: 125px;
+          height: 125px;
+          flex-shrink: 0;
+          margin-right: 25px;
+          border: 1px solid rgba(216,187,119,.24);
+          border-radius: 50%;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          background: radial-gradient(circle,rgba(216,187,119,.09),transparent 70%);
+        }
+
+        .nb-hero-decoration span {
+          color: rgba(216,187,119,.72);
+          font-family: Georgia,serif;
+          font-size: 48px;
+          letter-spacing: -8px;
+        }
+
+        .nb-hero-decoration small {
+          color: #a69a7b;
+          font-size: 8px;
+          letter-spacing: 1.5px;
+        }
+
+        .nb-restaurant-heading {
           display: flex;
           justify-content: space-between;
           align-items: center;
           gap: 20px;
-          padding: 22px 24px;
-          margin-bottom: 20px;
-
-          background:
-            linear-gradient(
-              110deg,
-              rgba(216, 187, 119, 0.09),
-              rgba(255, 255, 255, 0.015)
-            );
-
-          border: 1px solid rgba(216, 187, 119, 0.22);
-          border-radius: 14px;
+          padding: 0 2px 15px;
+          margin-bottom: 19px;
+          border-bottom: 1px solid #292820;
+          background: transparent;
+          border-radius: 0;
         }
 
-        .nb-restaurant-title-row {
+        .nb-restaurant-identity {
+          min-width: 0;
+        }
+
+        .nb-restaurant-label {
+          display: block;
+          margin-bottom: 6px;
+          color: #9c895b;
+          font-size: 9px;
+          font-weight: 800;
+          letter-spacing: 2px;
+        }
+
+        .nb-restaurant-identity h2 {
+          margin: 0;
+          color: #f1eee6;
+          font-size: 21px;
+          font-weight: 700;
+          letter-spacing: -.4px;
+        }
+
+        .nb-restaurant-meta {
           display: flex;
           align-items: center;
-          gap: 12px;
-          flex-wrap: wrap;
+          gap: 9px;
+          margin-top: 7px;
+          color: #85837c;
+          font-size: 11px;
         }
 
-        .nb-restaurant-title-row h2 {
+        .nb-meta-separator {
+          color: #c4a45f;
+        }
+
+        .nb-deal-summary {
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 9px 13px;
+          border: 1px solid rgba(216,187,119,.18);
+          border-radius: 8px;
+          background: rgba(216,187,119,.045);
+        }
+
+        .nb-deal-summary span {
+          color: #918b7c;
+          font-size: 9px;
+          font-weight: 700;
+          letter-spacing: 1px;
+        }
+
+        .nb-deal-summary strong {
+          color: #dfc37e;
+          font-size: 19px;
+        }
+
+        .nb-food-card {
+          min-width: 0;
+          overflow: hidden;
+          border: 1px solid #282720;
+          border-radius: 12px;
+          background: #151512;
+          transition: transform .2s ease, border-color .2s ease;
+        }
+
+        .nb-food-card:hover {
+          transform: translateY(-3px);
+          border-color: rgba(216,187,119,.4);
+        }
+
+        .nb-food-visual {
+          position: relative;
+          height: 165px;
+          overflow: hidden;
+          background: #201e18;
+        }
+
+        .nb-food-image {
+          display: block;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          transition: transform .4s ease;
+        }
+
+        .nb-food-card:hover .nb-food-image {
+          transform: scale(1.045);
+        }
+
+        .nb-food-fallback {
+          width: 100%;
+          height: 100%;
+          align-items: center;
+          justify-content: center;
+          flex-direction: column;
+          gap: 10px;
+          color: #c6a45a;
+        }
+
+        .nb-food-fallback span {
+          font-size: 42px;
+        }
+
+        .nb-food-fallback small {
+          color: #8c8677;
+          font-size: 11px;
+        }
+
+        .nb-food-discount {
+          position: absolute;
+          top: 13px;
+          left: 13px;
+          padding: 7px 10px;
+          border-radius: 5px;
+          background: #d8bb77;
+          color: #15130e;
+          font-size: 10px;
+          font-weight: 900;
+          letter-spacing: .5px;
+        }
+
+        .nb-food-content {
+          padding: 14px;
+        }
+
+        .nb-food-title-row {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 10px;
+        }
+
+        .nb-food-title-row h3 {
           margin: 0;
-          color: #e8dfca;
+          color: #f0ede6;
+          font-size: 15px;
+          line-height: 1.35;
+          font-weight: 700;
+        }
+
+        .nb-food-availability {
+          flex-shrink: 0;
+          color: #8eaa8b;
+          font-size: 9px;
+          font-weight: 800;
+          letter-spacing: .5px;
+        }
+
+        .nb-food-price-row {
+          display: flex;
+          align-items: baseline;
+          gap: 9px;
+          margin-top: 12px;
+        }
+
+        .nb-food-price-row strong {
+          color: #e4c77f;
+          font-size: 21px;
+          font-weight: 800;
+        }
+
+        .nb-food-price-row span {
+          color: #77746d;
+          font-size: 12px;
+          text-decoration: line-through;
+        }
+
+        .nb-food-expiry {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          margin-top: 11px;
+          color: #bba875;
+          font-size: 11px;
+        }
+
+        .nb-food-expiry span {
+          font-size: 16px;
+        }
+
+        .nb-food-action {
+          margin-top: 14px;
+        }
+
+        .nb-food-add {
+          width: 100%;
+          min-height: 39px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 0 15px;
+          border: 1px solid #d8bb77;
+          border-radius: 8px;
+          background: #d8bb77;
+          color: #17140e;
+          font-size: 12px;
+          font-weight: 800;
+          transition: background .2s ease;
+        }
+
+        .nb-food-add:hover {
+          background: #ead49d;
+        }
+
+        .nb-food-add span {
+          font-size: 21px;
+        }
+
+        .nb-food-quantity {
+          min-height: 39px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 4px;
+          border: 1px solid rgba(216,187,119,.35);
+          border-radius: 8px;
+          background: rgba(216,187,119,.08);
+        }
+
+        .nb-food-quantity button {
+          width: 36px;
+          height: 35px;
+          border: 0;
+          border-radius: 6px;
+          background: #d8bb77;
+          color: #17140e;
           font-size: 21px;
           font-weight: 700;
         }
 
-        .nb-verified-badge {
-          padding: 5px 9px;
-          border: 1px solid rgba(216, 187, 119, 0.35);
-          border-radius: 20px;
-          color: #d8bb77;
-          background: rgba(216, 187, 119, 0.08);
-          font-size: 9px;
-          font-weight: 800;
-          letter-spacing: 1px;
+        .nb-food-quantity button:disabled {
+          opacity: .4;
+          cursor: not-allowed;
         }
 
-        .nb-restaurant-info p {
-          margin: 9px 0 0;
-          color: #929292;
+        .nb-food-quantity strong {
+          color: #f2e5c5;
+          font-size: 16px;
+        }
+
+        .nb-food-disabled {
+          width: 100%;
+          min-height: 39px;
+          border: 1px solid #38352d;
+          border-radius: 8px;
+          background: #24231e;
+          color: #77746d;
+          font-weight: 700;
           font-size: 12px;
         }
 
-        .nb-restaurant-price {
+        .nb-cart-notice {
+          position: fixed;
+          top: 88px;
+          left: 50%;
+          transform: translateX(-50%);
+          z-index: 1200;
+          width: min(480px,calc(100% - 30px));
           display: flex;
-          flex-direction: column;
-          align-items: flex-end;
-          gap: 5px;
+          align-items: center;
+          gap: 12px;
+          padding: 15px 17px;
+          border: 1px solid rgba(216,187,119,.35);
+          border-radius: 12px;
+          background: #191813;
+          color: #eee8d9;
+          box-shadow: 0 15px 45px rgba(0,0,0,.5);
+          font-size: 13px;
+          line-height: 1.5;
+          animation: nbNoticeIn .22s ease-out;
         }
 
-        .nb-restaurant-price span {
-          color: #858585;
-          font-size: 9px;
-          letter-spacing: 1.3px;
-          font-weight: 700;
+        .nb-notice-icon {
+          width: 25px;
+          height: 25px;
+          flex-shrink: 0;
+          display: grid;
+          place-items: center;
+          border-radius: 50%;
+          background: rgba(216,187,119,.15);
+          color: #e4c77f;
+          font-weight: 900;
         }
 
-        .nb-restaurant-price strong {
-          color: #d8bb77;
-          font-size: 23px;
+        .nb-cart-notice button {
+          margin-left: auto;
+          border: 0;
+          background: transparent;
+          color: #aaa;
+          font-size: 22px;
+        }
+
+        @keyframes nbNoticeIn {
+          from { opacity: 0; transform: translate(-50%,-8px); }
+          to { opacity: 1; transform: translate(-50%,0); }
         }
 
         @media (max-width: 600px) {
-          .nb-restaurant-header {
-            padding: 17px;
+          .nb-restaurant-heading {
             align-items: flex-start;
           }
 
-          .nb-restaurant-title-row h2 {
+          .nb-restaurant-identity h2 {
             font-size: 17px;
           }
 
-          .nb-restaurant-price strong {
-            font-size: 19px;
+          .nb-restaurant-meta {
+            flex-wrap: wrap;
+            gap: 5px;
+          }
+
+          .nb-deal-summary {
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 4px;
+            padding: 8px;
           }
         }
 
-        @keyframes nbAddedPulse {
-          0% { opacity: 0; transform: translateY(7px) scale(.8); }
-          35% { opacity: 1; transform: translateY(-5px) scale(1.12); }
-          100% { opacity: 0; transform: translateY(-19px) scale(1); }
-        }
-        .nb-added-pulse {
-          position: absolute;
-          right: 4px;
-          top: -19px;
-          color: #f0ca73;
-          font-weight: 800;
-          font-size: 13px;
-          pointer-events: none;
-          animation: nbAddedPulse .55s ease-out forwards;
-        }
-        .nb-cart-dock button:focus-visible,
-        .nb-quantity-control button:focus-visible {
-          outline: 2px solid #fff0bd;
-          outline-offset: 3px;
-        }
         @media (max-width: 640px) {
+          .nb-market-hero {
+            min-height: auto;
+            padding: 27px 22px;
+            margin-bottom: 34px;
+          }
+
+          .nb-hero-decoration {
+            display: none;
+          }
+
+          .nb-market-stats {
+            gap: 20px;
+            flex-wrap: wrap;
+          }
+
           .nb-cart-dock {
             width: calc(100% - 24px) !important;
             min-height: 58px !important;
@@ -644,24 +1052,31 @@ export default function PublicDeals() {
             padding: 8px 10px !important;
             gap: 8px !important;
           }
+
           .nb-cart-thumbnails img,
           .nb-cart-thumbnails .nb-thumb-fallback {
             width: 38px !important;
             height: 38px !important;
           }
+
           .nb-cart-total {
             font-size: 16px !important;
           }
+
           .nb-cart-checkout {
             padding: 11px 12px !important;
             font-size: 12px !important;
           }
+
           .nb-cart-meta {
             font-size: 11px !important;
           }
         }
-        @media (prefers-reduced-motion: reduce) {
-          .nb-added-pulse { animation: none; }
+
+        .nb-cart-dock button:focus-visible,
+        .nb-food-quantity button:focus-visible {
+          outline: 2px solid #fff0bd;
+          outline-offset: 3px;
         }
       `}</style>
     </div>
@@ -732,143 +1147,23 @@ function CartDock({ cart, totalQuantity, cartTotal, onCheckout }) {
 
 const page = {
   minHeight: "100vh",
-  padding: "110px 45px 155px",
-  background: "#0b0b0b",
-  color: "#fff",
+  padding: "96px clamp(20px, 4vw, 64px) 150px",
+  background: "#0b0b09",
+  color: "#f5f2ea",
   boxSizing: "border-box",
 };
 
-const marketHeader = { marginBottom: 40 };
-const heading = {
-  fontSize: 34,
-  fontWeight: 800,
-  color: "#d8bb77",
-  marginBottom: 10,
+const restaurantSection = {
+  marginBottom: 48,
 };
-const subtitle = { color: "#aaa", fontSize: 15 };
-const restaurantSection = { marginBottom: 45 };
+
 const grid = {
   display: "grid",
-  gridTemplateColumns: "repeat(auto-fill, minmax(235px, 1fr))",
-  gap: 22,
+  gridTemplateColumns: "repeat(auto-fill, minmax(235px, 270px))",
+  alignItems: "stretch",
+  gap: 18,
 };
-const card = {
-  background: "linear-gradient(145deg, #1d1d1d, #111)",
-  padding: 15,
-  borderRadius: 17,
-  border: "1px solid rgba(198,164,90,0.15)",
-  textAlign: "left",
-  boxSizing: "border-box",
-};
-const foodImage = {
-  width: "100%",
-  height: 155,
-  objectFit: "cover",
-  borderRadius: 12,
-};
-const imageFallback = {
-  width: "100%",
-  height: 155,
-  borderRadius: 12,
-  background: "linear-gradient(145deg, #292319, #171717)",
-  border: "1px solid rgba(198,164,90,0.18)",
-  flexDirection: "column",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 8,
-  color: "#c6a45a",
-  fontSize: 28,
-};
-const foodName = {
-  fontSize: 18,
-  margin: "16px 0 12px",
-  color: "#fff",
-};
-const priceRow = {
-  display: "flex",
-  alignItems: "center",
-  flexWrap: "wrap",
-  gap: 10,
-  marginBottom: 8,
-};
-const oldPrice = {
-  color: "#888",
-  textDecoration: "line-through",
-  fontSize: 14,
-};
-const discountedPriceStyle = {
-  color: "#d8bb77",
-  fontSize: 22,
-  fontWeight: 800,
-};
-const discountBadge = {
-  display: "inline-block",
-  padding: "5px 9px",
-  background: "rgba(198,164,90,0.13)",
-  color: "#d8bb77",
-  border: "1px solid rgba(198,164,90,0.3)",
-  borderRadius: 6,
-  fontSize: 11,
-  fontWeight: 800,
-};
-const stockText = {
-  color: "#aaa",
-  fontSize: 13,
-  marginTop: 15,
-  marginBottom: 10,
-};
-const expiryText = {
-  display: "flex",
-  alignItems: "center",
-  gap: 8,
-  fontSize: 13,
-  marginBottom: 15,
-};
-const button = {
-  width: "100%",
-  padding: "12px 15px",
-  background: "linear-gradient(135deg, #d8bb77, #a77e32)",
-  color: "#111",
-  border: "none",
-  borderRadius: 9,
-  fontSize: 14,
-  fontWeight: 800,
-  cursor: "pointer",
-};
-const disabledButton = {
-  ...button,
-  background: "#333",
-  color: "#999",
-  cursor: "not-allowed",
-};
-const quantityControl = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 20,
-  position: "relative",
-  padding: 7,
-  borderRadius: 10,
-  background: "rgba(216,187,119,0.10)",
-  border: "1px solid rgba(216,187,119,0.35)",
-};
-const quantityButton = {
-  width: 36,
-  height: 36,
-  border: "none",
-  borderRadius: 8,
-  background: "linear-gradient(135deg, #d8bb77, #a77e32)",
-  color: "#111",
-  fontSize: 22,
-  fontWeight: 800,
-  cursor: "pointer",
-};
-const quantityValue = {
-  color: "#fff",
-  minWidth: 20,
-  textAlign: "center",
-  fontSize: 17,
-};
+
 const messageCard = {
   maxWidth: 500,
   margin: "50px auto",
@@ -878,14 +1173,31 @@ const messageCard = {
   borderRadius: 16,
   textAlign: "center",
 };
-const errorText = { color: "#ff6666", marginBottom: 20 };
+
+const errorText = {
+  color: "#ff7777",
+  marginBottom: 20,
+};
+
 const secondaryButton = {
-  ...button,
-  width: "auto",
   marginTop: 15,
+  padding: "12px 20px",
+  border: "1px solid rgba(216,187,119,.3)",
+  borderRadius: 8,
   background: "#292319",
   color: "#d8bb77",
-  border: "1px solid rgba(198,164,90,0.3)",
+  fontWeight: 700,
+  cursor: "pointer",
+};
+
+const button = {
+  padding: "12px 15px",
+  border: 0,
+  borderRadius: 8,
+  background: "#d8bb77",
+  color: "#111",
+  fontWeight: 800,
+  cursor: "pointer",
 };
 
 /* Compact floating horizontal cart dock */
