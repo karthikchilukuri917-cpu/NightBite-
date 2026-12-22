@@ -293,19 +293,34 @@ export default function PublicDeals() {
 
   const restaurants = useMemo(
     () =>
-      filteredItems.reduce((groups, item) => {
-        const id = item.restaurant_id ?? "restaurant";
+      Object.values(
+        filteredItems.reduce((groups, item) => {
+          const id = item.restaurant_id ?? "restaurant";
 
-        if (!groups[id]) {
-          groups[id] = {
-            id,
-            name: item.restaurant_name || "Restaurant",
-            items: [],
-          };
-        }
-        groups[id].items.push(item);
-        return groups;
-      }, {}),
+          if (!groups[id]) {
+            groups[id] = {
+              id,
+              name: item.restaurant_name || "Restaurant",
+              items: [],
+              lowestPrice: Number(item.discounted_price) || Infinity,
+              totalQuantity: 0,
+            };
+          }
+
+          groups[id].items.push(item);
+
+          groups[id].lowestPrice = Math.min(
+            groups[id].lowestPrice,
+            Number(item.discounted_price) || Infinity
+          );
+
+          groups[id].totalQuantity += Number(
+            item.quantity_available || 0
+          );
+
+          return groups;
+        }, {})
+      ),
     [filteredItems]
   );
 
@@ -368,13 +383,38 @@ export default function PublicDeals() {
         </p>
       </div>
 
-      {Object.values(restaurants).map((restaurant) => (
+      {restaurants.map((restaurant) => (
         <section
           key={restaurant.id}
           style={restaurantSection}
           data-restaurant-id={restaurant.id}
         >
-          <h2 style={restaurantHeading}>{restaurant.name}</h2>
+          <div className="nb-restaurant-header">
+            <div className="nb-restaurant-info">
+              <div className="nb-restaurant-title-row">
+                <h2>{restaurant.name}</h2>
+
+                <span className="nb-verified-badge">
+                  ✓ VERIFIED
+                </span>
+              </div>
+
+              <p>
+                {restaurant.items.length} food listings
+                <span> · </span>
+                {restaurant.totalQuantity} portions available
+              </p>
+            </div>
+
+            <div className="nb-restaurant-price">
+              <span>DEALS FROM</span>
+              <strong>
+                ₹{restaurant.lowestPrice === Infinity
+                  ? "—"
+                  : restaurant.lowestPrice.toFixed(0)}
+              </strong>
+            </div>
+          </div>
 
           <div style={grid}>
             {restaurant.items.map((item) => {
@@ -492,6 +532,90 @@ export default function PublicDeals() {
       )}
 
       <style>{`
+        .nb-restaurant-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 20px;
+          padding: 22px 24px;
+          margin-bottom: 20px;
+
+          background:
+            linear-gradient(
+              110deg,
+              rgba(216, 187, 119, 0.09),
+              rgba(255, 255, 255, 0.015)
+            );
+
+          border: 1px solid rgba(216, 187, 119, 0.22);
+          border-radius: 14px;
+        }
+
+        .nb-restaurant-title-row {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          flex-wrap: wrap;
+        }
+
+        .nb-restaurant-title-row h2 {
+          margin: 0;
+          color: #e8dfca;
+          font-size: 21px;
+          font-weight: 700;
+        }
+
+        .nb-verified-badge {
+          padding: 5px 9px;
+          border: 1px solid rgba(216, 187, 119, 0.35);
+          border-radius: 20px;
+          color: #d8bb77;
+          background: rgba(216, 187, 119, 0.08);
+          font-size: 9px;
+          font-weight: 800;
+          letter-spacing: 1px;
+        }
+
+        .nb-restaurant-info p {
+          margin: 9px 0 0;
+          color: #929292;
+          font-size: 12px;
+        }
+
+        .nb-restaurant-price {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-end;
+          gap: 5px;
+        }
+
+        .nb-restaurant-price span {
+          color: #858585;
+          font-size: 9px;
+          letter-spacing: 1.3px;
+          font-weight: 700;
+        }
+
+        .nb-restaurant-price strong {
+          color: #d8bb77;
+          font-size: 23px;
+        }
+
+        @media (max-width: 600px) {
+          .nb-restaurant-header {
+            padding: 17px;
+            align-items: flex-start;
+          }
+
+          .nb-restaurant-title-row h2 {
+            font-size: 17px;
+          }
+
+          .nb-restaurant-price strong {
+            font-size: 19px;
+          }
+        }
+
         @keyframes nbAddedPulse {
           0% { opacity: 0; transform: translateY(7px) scale(.8); }
           35% { opacity: 1; transform: translateY(-5px) scale(1.12); }
@@ -623,13 +747,6 @@ const heading = {
 };
 const subtitle = { color: "#aaa", fontSize: 15 };
 const restaurantSection = { marginBottom: 45 };
-const restaurantHeading = {
-  fontSize: 23,
-  color: "#d8bb77",
-  marginBottom: 20,
-  paddingBottom: 12,
-  borderBottom: "1px solid rgba(198,164,90,0.2)",
-};
 const grid = {
   display: "grid",
   gridTemplateColumns: "repeat(auto-fill, minmax(235px, 1fr))",

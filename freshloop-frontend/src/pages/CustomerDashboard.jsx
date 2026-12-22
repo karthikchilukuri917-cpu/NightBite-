@@ -239,6 +239,15 @@ export default function CustomerDashboard() {
   const [ordersError, setOrdersError] = useState("");
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+
+    const timer = setTimeout(() => {
+      setNotice("");
+    }, 4000);
+
+    return () => clearTimeout(timer);
+  }, [notice]);
   const [editingProfile, setEditingProfile] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [passwordForm, setPasswordForm] = useState({ ...EMPTY_PASSWORD });
@@ -565,15 +574,22 @@ export default function CustomerDashboard() {
         mobile: data.mobile || "",
         address: data.address || "",
       });
-      localStorage.setItem(
-        "user",
-        JSON.stringify({
-          role: "customer",
-          name: data.name,
-          email: data.email,
-          mobile: data.mobile,
-        })
-      );
+      const updatedUser = {
+        ...(JSON.parse(
+          localStorage.getItem("customer_user") ||
+          localStorage.getItem("user") ||
+          "null"
+        ) || {}),
+        role: "customer",
+        name: data.name,
+        email: data.email,
+        mobile: data.mobile,
+      };
+
+      localStorage.setItem("customer_user", JSON.stringify(updatedUser));
+      localStorage.setItem("user", JSON.stringify(updatedUser));
+
+      window.dispatchEvent(new Event("nightbite:customer-profile-updated"));
       setEditingProfile(false);
       setNotice("Profile updated successfully.");
     } catch (error) {
@@ -856,7 +872,39 @@ export default function CustomerDashboard() {
             </button>
           </header>
 
-          {notice && <div className="cd-alert cd-alert-success">{notice}</div>}
+          {notice && (
+            <div
+              className="nb-success-toast"
+              role="status"
+              aria-live="polite"
+            >
+              <div className="nb-success-toast-icon">
+                ✓
+              </div>
+
+              <div className="nb-success-toast-content">
+                <span className="nb-success-toast-heading">
+                  {notice.toLowerCase().includes("profile")
+                    ? "PROFILE UPDATED"
+                    : notice.toLowerCase().includes("password")
+                    ? "PASSWORD UPDATED"
+                    : "SUCCESS"}
+                </span>
+
+                <strong>{notice}</strong>
+                <p>Your changes have been saved successfully.</p>
+              </div>
+
+              <button
+                type="button"
+                className="nb-success-toast-close"
+                onClick={() => setNotice("")}
+                aria-label="Dismiss notification"
+              >
+                ×
+              </button>
+            </div>
+          )}
           {orderStatusNotice && (
             <div className="nb-order-toast" role="status" aria-live="polite">
               <div className="nb-order-toast-icon">
@@ -1886,6 +1934,126 @@ export default function CustomerDashboard() {
         }
         .cd-alert-error { border-color: rgba(211,139,128,.35); color: #edaaa0; background: rgba(211,139,128,.08); }
         .cd-alert-success { border-color: rgba(105,180,118,.35); color: #b7d5a9; background: rgba(105,180,118,.08); }
+        .nb-success-toast {
+          position: fixed;
+          top: 88px;
+          right: 28px;
+          z-index: 9999;
+
+          display: flex;
+          align-items: center;
+          gap: 14px;
+
+          width: min(370px, calc(100vw - 32px));
+          box-sizing: border-box;
+          padding: 17px 44px 17px 16px;
+
+          border: 1px solid rgba(216, 187, 119, 0.5);
+          border-radius: 14px;
+
+          background:
+            radial-gradient(
+              circle at 0% 50%,
+              rgba(216, 187, 119, 0.14),
+              transparent 65%
+            ),
+            linear-gradient(135deg, #191713, #0d0d0d);
+
+          box-shadow:
+            0 14px 40px rgba(0, 0, 0, 0.55),
+            0 0 20px rgba(216, 187, 119, 0.08);
+
+          animation: nbSuccessEnter 0.35s ease-out;
+        }
+
+        .nb-success-toast-icon {
+          flex: 0 0 38px;
+          width: 38px;
+          height: 38px;
+
+          display: grid;
+          place-items: center;
+
+          border: 1px solid rgba(216, 187, 119, 0.55);
+          border-radius: 50%;
+
+          background: rgba(216, 187, 119, 0.13);
+          color: #e5c779;
+
+          font-size: 20px;
+          font-weight: 800;
+        }
+
+        .nb-success-toast-content {
+          flex: 1;
+          min-width: 0;
+        }
+
+        .nb-success-toast-heading {
+          display: block;
+          margin-bottom: 5px;
+
+          color: #d8bb77;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 1.6px;
+        }
+
+        .nb-success-toast-content strong {
+          display: block;
+          color: #f4f0e5;
+          font-size: 13px;
+          line-height: 1.5;
+        }
+
+        .nb-success-toast-content p {
+          margin: 4px 0 0;
+          color: #99958a;
+          font-size: 11px;
+          line-height: 1.5;
+        }
+
+        .nb-success-toast-close {
+          position: absolute;
+          top: 9px;
+          right: 9px;
+
+          width: 25px;
+          height: 25px;
+
+          border: 0;
+          border-radius: 6px;
+          background: transparent;
+
+          color: #aaa69b;
+          font-size: 19px;
+          cursor: pointer;
+        }
+
+        .nb-success-toast-close:hover {
+          background: rgba(216, 187, 119, 0.12);
+          color: #e5c779;
+        }
+
+        @keyframes nbSuccessEnter {
+          from {
+            opacity: 0;
+            transform: translateX(25px);
+          }
+
+          to {
+            opacity: 1;
+            transform: translateX(0);
+          }
+        }
+
+        @media (max-width: 600px) {
+          .nb-success-toast {
+            top: 75px;
+            right: 16px;
+          }
+        }
+
         .nb-order-toast {
           position: relative;
           display: flex;
